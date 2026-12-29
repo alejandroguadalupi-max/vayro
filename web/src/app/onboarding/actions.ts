@@ -1,0 +1,53 @@
+'use server';
+
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { getUserId } from '@/lib/dal';
+import { handleProblem } from '@/lib/handle';
+import { firstError, onboardingSchema } from '@/lib/validation';
+import { NEXT_COOKIE, safeNext } from '@/lib/next-path';
+
+export type OnboardingState = { error?: string; field?: string; values?: Record<string, string> };
+
+export async function createProfile(_prev: OnboardingState, fd: FormData): Promise<OnboardingState> {
+  const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
+  const uid = await getUserId();
+  if (!uid) redirect('/login?next=/onboarding');
+
+  const parsed = onboardingSchema.safeParse(values);
+  if (!parsed.success) return { error: firstError(parsed.error), field: String(parsed.error.issues[0]?.path[0] ?? ''), values };
+  const d = parsed.data;
+  const problem = handleProblem(d.handle);
+  if (problem) return { error: problem, field: 'handle', values };
+
+  let tz = 'Europe/Madrid';
+  try {
+    if (values.timezone) {
+      new Intl.DateTimeFormat('en', { timeZone: values.timezone });
+      tz = values.timezone;
+    }
+  } catch {}
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('profiles').insert({
+    id: uid,
+    handle: d.handle,
+    display_name: d.display_name,
+    tagline: d.tagline,
+    social: d.instagram ? { instagram: d.instagram } : {},
+    default_view: d.default_view,
+    timezone: tz,
+  });
+  if (error) {
+    if (error.code === '23505' && /handle/.test(error.message)) return { error: `@${d.handle} ya está cogido. Prueba otro.`, field: 'handle', values };
+    if (error.code === '23505') redirect('/panel'); // el perfil ya existía
+    if (/handle_reserved|handle_recently_used/.test(error.message)) return { error: `@${d.handle} no está disponible.`, field: 'handle', values };
+    return { error: 'No se pudo crear tu perfil. Inténtalo de nuevo.', values };
+  }
+
+  const jar = await cookies();
+  const next = safeNext(jar.get(NEXT_COOKIE)?.value);
+  jar.delete(NEXT_COOKIE);
+  redirect(next === '/onboarding' ? '/panel' : next);
+}

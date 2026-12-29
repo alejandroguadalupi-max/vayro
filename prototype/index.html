@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TAP — prototipo</title>
+<meta name="claude:search" content="Prototipo navegable de TAP, una funda de iPhone con NFC y una plataforma web de perfiles personales y profesionales. Permite editar un perfil con modos Social y Business, simular el escaneo de una funda, intercambiar contactos con consentimiento y gestionar una agenda con notas, eventos y recordatorios. Diseño minimalista en blanco, piedra, negro tinta y azul cobalto, similar a una tarjeta de visita digital o un perfil tipo link-in-bio.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="strip">Prototipo · los datos son de demostración y se guardan solo en este navegador · <button type="button" data-act="status">Qué es real y qué no</button></div>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#inicio" aria-label="TAP, inicio">TAP<i></i></a>
+    <nav class="main" id="nav">
+      <a href="#panel" data-r="panel">Panel</a>
+      <a href="#editor" data-r="editor">Perfil</a>
+      <a href="#modos" data-r="modos">Modos</a>
+      <a href="#contactos" data-r="contactos">Contactos</a>
+      <a href="#negocio" data-r="negocio">Business</a>
+      <a href="#precios" data-r="precios">Precios</a>
+      <a href="#ajustes" data-r="ajustes">Ajustes</a>
+    </nav>
+    <span class="grow"></span>
+    <button class="modepill" type="button" id="hdrMode" data-go="modos" aria-label="Modo activo"></button>
+    <a class="btn sm" href="#escanear">Simular toque</a>
+  </div>
+</header>
+<main id="app"><div class="wrap page"><p>Cargando TAP…</p></div></main>
+<nav class="tabs" id="tabs" aria-label="Navegación">
+  <a href="#panel" data-r="panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Panel</a>
+  <a href="#contactos" data-r="contactos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18 14.8c1.8.8 3 2.6 3.5 5.2"/></svg>Contactos</a>
+  <a href="#escanear" data-r="escanear" class="tapbtn"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9"/></svg></span>Toque</a>
+  <a href="#editor" data-r="editor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M7.5 17.5c1-2 2.6-3 4.5-3s3.5 1 4.5 3"/></svg>Perfil</a>
+  <a href="#ajustes" data-r="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Ajustes</a>
+</nav>
+<div id="layer"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
