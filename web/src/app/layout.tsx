@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: 'Vayro — La funda que se presenta por ti', template: '%s · Vayro' },
   description: 'Una funda para el móvil con chip NFC: acerca otro móvil y ya tienen tu contacto. Y una agenda que recuerda a quién conociste, dónde y cuándo.',
+  appleWebApp: { capable: true, title: 'Vayro', statusBarStyle: 'default' },
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#FFFFFF' };

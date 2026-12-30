@@ -50,21 +50,18 @@ export default async function PanelPage() {
           <h1>Hola{me.display_name ? `, ${me.display_name.split(' ')[0]}` : ''}</h1>
           <p>{new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: me.timezone })}</p>
         </div>
-        <Link className="btn sec" href={`/@${me.handle}`}>Ver mi tarjeta pública</Link>
       </div>
 
       <div className="quick">
-        <Link href="/qr"><Icon name="qr" /><span>Mi QR</span></Link>
-        <Link href="/escanear"><Icon name="scan" /><span>Escanear</span></Link>
-        <Link href="/contactos"><Icon name="cards" /><span>Tarjetas</span></Link>
-        <Link href="/calendario"><Icon name="cal" /><span>Calendario</span></Link>
-        <Link href="/liga"><Icon name="trophy" /><span>Liga Night</span></Link>
+        <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
+        <Link href="/editor"><Icon name="user" /><span>Editar</span></Link>
+        <Link href="/modos"><Icon name="clock" /><span>Modos</span></Link>
+        <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
       </div>
 
       <div className="dgrid">
         <div className="stack">
-          <PauseToggle paused={me.paused} />
-          {!me.paused && <ModeHero profile={me} />}
+          {me.paused ? <PauseToggle paused /> : <ModeHero profile={me} />}
 
           <p className="sec-t">Te han enviado su tarjeta · {requests.length}</p>
           {requests.length === 0 ? (
@@ -117,22 +114,18 @@ export default async function PanelPage() {
         </div>
 
         <div className="stack">
-          <div className="card">
-            <h3>Tu enlace</h3>
-            <p className="mute small" style={{ marginTop: 4, wordBreak: 'break-all' }}>{profileUrl.replace(/^https?:\/\//, '')}</p>
-            <div className="row" style={{ marginTop: 14, alignItems: 'flex-start' }}>
-              <QR value={`${SITE_URL}/q/${me.handle}`} label="Código QR de tu perfil" />
-              <div className="stack" style={{ flex: 1, minWidth: 140 }}>
-                <a className="btn sec sm wide" href={`/@${me.handle}/vcard`}><Icon name="card" />Mi vCard</a>
-                <Link className="btn sec sm wide" href="/editor">Editar perfil</Link>
-              </div>
-            </div>
-            <p className="small mute" style={{ marginTop: 12 }}>
-              {device
-                ? <>Tu funda apunta a <b>/c/{device.code}</b>. Esa dirección no cambia nunca: el servidor decide qué modo mostrar.</>
-                : <>Aún no has activado ninguna funda. El QR funciona igual. <Link href="/ajustes#fundas">Activar una funda</Link></>}
-            </p>
-          </div>
+          <Link className="card tcard" href="/qr">
+            <span className="tcard-qr"><QR value={`${SITE_URL}/q/${me.handle}`} label="Código QR de tu tarjeta" /></span>
+            <span className="t">
+              <b>Mi tarjeta</b>
+              <span>{profileUrl.replace(/^https?:\/\//, '')}</span>
+              <span className="small" style={{ marginTop: 6 }}>
+                {device ? <>Funda activa · /c/{device.code}</> : <>Sin funda activada: el QR funciona igual</>}
+              </span>
+            </span>
+            <Icon name="chev" />
+          </Link>
+          {!device && <Link className="btn ghost sm" href="/ajustes#fundas" style={{ marginTop: 4 }}>Activar una funda <Icon name="chev" /></Link>}
 
           <div className="card">
             <h3>Esta semana</h3>
@@ -161,6 +154,7 @@ export default async function PanelPage() {
             )}
             <Link className="btn ghost sm" href="/contactos" style={{ marginTop: 8 }}>Ver todos <Icon name="chev" /></Link>
           </div>
+          {!me.paused && <PauseToggle paused={false} />}
         </div>
       </div>
     </div>

@@ -61,28 +61,22 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="row">
           {all.length > 0 && <a className="btn sec" href={exportHref}><Icon name="dl" />CSV</a>}
-          <Link className="btn acc" href="/escanear"><Icon name="scan" />Escanear QR</Link>
         </div>
       </div>
 
       {all.length === 0 ? (
         <div className="empty">
           <h3>Tu agenda está vacía</h3>
-          <p>Toca la funda de alguien con tu móvil o escanea su QR, y guarda su tarjeta. Aparecerá aquí, en la categoría que elijas.</p>
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <Link className="btn acc" href="/escanear"><Icon name="scan" />Escanear un QR</Link>
-            <Link className="btn sec" href="/contactos/nuevo"><Icon name="plus" />Añadir a mano</Link>
-          </div>
+          <p>Toca la funda de alguien con tu móvil, o usa <b>Escanear</b> en la barra de abajo, y guarda su tarjeta. Aparecerá aquí, en la categoría de cómo la conociste.</p>
         </div>
       ) : (
         <>
           <div className="cbar">
-            <div className="row between">
+            <div className="row">
               <div className="seg" role="group" aria-label="Vista">
                 <Link className={!asList ? 'on' : ''} href={qs(sp, { vista: undefined })} aria-pressed={!asList}><Icon name="cards" size={16} />Tarjetas</Link>
                 <Link className={asList ? 'on' : ''} href={qs(sp, { vista: 'lista' })} aria-pressed={asList}><Icon name="list" size={16} />Lista</Link>
               </div>
-              <Link className="btn ghost sm" href="/contactos/nuevo"><Icon name="plus" />Añadir a mano</Link>
             </div>
             <form className="search" action="/contactos" role="search">
               <Icon name="search" />

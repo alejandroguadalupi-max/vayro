@@ -95,12 +95,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
 
           <div className="card">
-            <h3>Tus datos</h3>
-            <p className="small mute" style={{ marginTop: 4 }}>Derechos RGPD: acceso, rectificación, portabilidad y supresión.</p>
-            <div className="stack" style={{ marginTop: 14 }}>
-              <a className="btn sec" href="/ajustes/exportar">Descargar todos mis datos (JSON)</a>
-              <DeleteAccountForm />
-            </div>
+            <h3>Eliminar cuenta</h3>
+            <p className="small mute" style={{ marginTop: 4 }}>Borra tu tarjeta, tu agenda y tus ligas. Tus fundas quedan desactivadas.</p>
+            <div style={{ marginTop: 14 }}><DeleteAccountForm /></div>
           </div>
         </div>
       </div>

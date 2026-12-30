@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Icon, type IconName } from './Icon';
 
@@ -23,6 +23,12 @@ const TABS = [
 
 const isOn = (path: string, href: string) => path === href || path.startsWith(href + '/');
 
+/** Respuesta inmediata al tocar una pestaña, antes de que llegue la página. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return <span aria-hidden className={`pend ${pending ? 'on' : ''}`} />;
+}
+
 export function NavLinks() {
   const path = usePathname();
   return (
@@ -30,6 +36,7 @@ export function NavLinks() {
       {DESKTOP.map((l) => (
         <Link key={l.href} href={l.href} className={isOn(path, l.href) ? 'on' : ''} aria-current={isOn(path, l.href) ? 'page' : undefined}>
           {l.label}
+          <Pending />
         </Link>
       ))}
     </nav>
@@ -44,6 +51,7 @@ export function TabBar() {
         <Link key={l.href} href={l.href} className={`${isOn(path, l.href) ? 'on' : ''} ${'main' in l ? 'tapbtn' : ''}`} aria-current={isOn(path, l.href) ? 'page' : undefined}>
           {'main' in l ? <span className="c"><Icon name={l.icon} /></span> : <Icon name={l.icon} />}
           {l.label}
+          <Pending />
         </Link>
       ))}
     </nav>
