@@ -55,31 +55,31 @@ describe('liga', () => {
     expect(withPlaces([r('a', 5, 2), r('b', 5, 2), r('c', 3, 1)]).map((x) => x.place)).toEqual([1, 1, 3]);
   });
   it('un encuentro cuenta como Night si cualquiera de los dos estaba en Night', () => {
-    expect(meetMode('social', 'night')).toBe('night');
+    expect(meetMode('business', 'night')).toBe('night');
     expect(meetMode('night', 'business')).toBe('night');
-    expect(meetMode('business', 'social')).toBe('business');
+    expect(meetMode('business', 'business')).toBe('business');
   });
 });
 
 describe('teléfono y vCard', () => {
   const row = {
-    id: 'u', handle: 'alex', display_name: 'Alex García', tagline: '', city: '', cover_color: '#000000', photo_url: null, verified: false,
+    id: 'u', handle: 'alex', display_name: 'Alex García', tagline: '', taglines: {}, game: [], city: '', cover_color: '#000000', photo_url: null, verified: false,
     social: {}, about: '', interests: [], icebreakers: [], seeking: '', pro: {}, projects: [], offers: [], seeks: [],
     contact: { phone: '+34 600 111 222', whatsapp: '+34 600 111 222' }, visibility: { ...DEFAULT_VISIBILITY, social: { ...DEFAULT_VISIBILITY.social, contact: true } },
-    default_view: 'social', schedule_on: false, schedule: [], view_override: null, timezone: 'Europe/Madrid', request_policy: 'anyone', visit_counter: true, categories: [], paused: false,
+    default_view: 'night', schedule_on: false, schedule: [], view_override: null, timezone: 'Europe/Madrid', request_policy: 'anyone', visit_counter: true, categories: [], paused: false,
   } as ProfileRow;
   it('el teléfono visible entra una sola vez en la vCard', () => {
-    const v = vcardFromPublic(toPublic(row, 'social'), 'https://x.es/@alex');
+    const v = vcardFromPublic(toPublic(row, 'night'), 'https://x.es/@alex');
     expect(v.match(/TEL;TYPE=CELL/g)).toHaveLength(1);
   });
-  it('en Night nunca sale el teléfono', () => {
-    expect(vcardFromPublic(toPublic(row, 'night'), 'https://x.es/@alex')).not.toContain('600');
+  it('si el contacto está apagado en un modo, el teléfono no sale', () => {
+    expect(vcardFromPublic(toPublic(row, 'business'), 'https://x.es/@alex')).not.toContain('600');
   });
   it('el teléfono se copia a la agenda de quien guarda la tarjeta', () => {
-    expect(contactSnapshot(toPublic(row, 'social')).links.phone).toBe('+34 600 111 222');
+    expect(contactSnapshot(toPublic(row, 'night')).links.phone).toBe('+34 600 111 222');
   });
   it('parte las líneas largas (fotos)', () => {
-    const v = vcardFromPublic(toPublic(row, 'social'), 'https://x.es/@alex', { base64: 'A'.repeat(300), type: 'JPEG' });
+    const v = vcardFromPublic(toPublic(row, 'night'), 'https://x.es/@alex', { base64: 'A'.repeat(300), type: 'JPEG' });
     expect(v.split('\r\n').every((l) => l.length <= 75)).toBe(true);
     expect(fold('x'.repeat(80))).toBe('x'.repeat(75) + '\r\n ' + 'x'.repeat(5));
   });

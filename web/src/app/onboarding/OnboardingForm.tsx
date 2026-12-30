@@ -53,14 +53,14 @@ export function OnboardingForm({ siteHost, suggested }: { siteHost: string; sugg
       </label>
       <label className="row small" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <input type="checkbox" name="show_phone" defaultChecked={v.show_phone !== undefined ? v.show_phone === 'on' : true} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-        <span>Que quien toque mi funda pueda guardar mi número con «Guardar contacto». Nunca se muestra en modo Night.</span>
+        <span>Que quien toque mi funda pueda guardar mi número con «Guardar contacto». Luego puedes elegir en qué modo se ve.</span>
       </label>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>¿Cómo te presentas por defecto?</legend>
-        {(['social', 'business'] as const).map((m) => (
+        {(['night', 'business'] as const).map((m) => (
           <label key={m} className="opt" style={{ cursor: 'pointer' }}>
-            <input type="radio" name="default_view" value={m} defaultChecked={(v.default_view ?? 'social') === m} />
-            <span><b>{m === 'social' ? 'Social' : 'Business'}</b><span className="mute small" style={{ display: 'block' }}>{m === 'social' ? 'Redes, sobre mí y rompehielos.' : 'Empresa, servicios, proyectos.'}</span></span>
+            <input type="radio" name="default_view" value={m} defaultChecked={(v.default_view === 'business' ? 'business' : 'night') === m} />
+            <span><b>{m === 'night' ? 'Night' : 'Business'}</b><span className="mute small" style={{ display: 'block' }}>{m === 'night' ? 'Para salir: redes, sobre ti, rompehielos y un juego para conocerte.' : 'Para el trabajo: empresa, servicios, proyectos.'}</span></span>
           </label>
         ))}
       </fieldset>

@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
+import { SEND_EVENT } from '@/components/GameCard';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { Submit } from '@/components/Submit';
 import { Turnstile } from '@/components/Turnstile';
-import type { View } from '@/lib/profile';
+import { VIEW_LABEL, VIEWS, type View } from '@/lib/profile';
 import { reportProfile, saveToContacts, sendLite, sendMine, type ActionState } from './actions';
 
 export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; categories: string[]; myView: View };
@@ -33,7 +34,7 @@ const Done = ({ text, onClose }: { text: string; onClose: () => void }) => (
   </div>
 );
 
-function LiteForm({ p, onClose }: { p: Props; onClose: () => void }) {
+function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: string }) {
   const [s, action] = useActionState<ActionState, FormData>(sendLite, {});
   if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} />;
   return (
@@ -46,7 +47,7 @@ function LiteForm({ p, onClose }: { p: Props; onClose: () => void }) {
         <label className="f"><span>Tu nombre</span><input className="in" name="name" autoComplete="given-name" maxLength={60} required /></label>
         <label className="f"><span>Instagram</span><div className="pre"><b>@</b><input className="in" name="instagram" autoCapitalize="none" maxLength={40} /></div></label>
         <label className="f"><span>o teléfono</span><input className="in" name="phone" type="tel" autoComplete="tel" maxLength={24} /></label>
-        <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} placeholder="Para que se acuerde de ti" /></label>
+        <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} defaultValue={msg} placeholder="Para que se acuerde de ti" /></label>
         <label className="row small" style={{ gap: 10, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
           <input type="checkbox" name="consent" style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} required />
           <span>Doy mi consentimiento para enviar estos datos a {p.firstName}. Vayro los guarda solo para entregárselos y los borra a los 30 días si no los acepta.</span>
@@ -62,7 +63,7 @@ function LiteForm({ p, onClose }: { p: Props; onClose: () => void }) {
   );
 }
 
-function MineForm({ p, onClose }: { p: Props & { viewer: Extract<Viewer, { kind: 'member' }> }; onClose: () => void }) {
+function MineForm({ p, onClose, msg }: { p: Props & { viewer: Extract<Viewer, { kind: 'member' }> }; onClose: () => void; msg: string }) {
   const [s, action] = useActionState<ActionState, FormData>(sendMine, {});
   if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} />;
   return (
@@ -71,13 +72,13 @@ function MineForm({ p, onClose }: { p: Props & { viewer: Extract<Viewer, { kind:
       <input type="hidden" name="handle" value={p.handle} />
       <input type="hidden" name="t" value={p.t} />
       <input type="hidden" name="via" value={p.via} />
-      {(['social', 'business'] as const).map((v) => (
+      {VIEWS.map((v) => (
         <label key={v} className="opt" style={{ cursor: 'pointer' }}>
-          <input type="radio" name="view" value={v} defaultChecked={v === (p.view === 'business' ? 'business' : 'social')} />
-          <span className={`dot ${v}`} /> <b>{v === 'social' ? 'Social' : 'Business'}</b>
+          <input type="radio" name="view" value={v} defaultChecked={v === p.view} />
+          <span className={`dot ${v}`} /> <b>{VIEW_LABEL[v]}</b>
         </label>
       ))}
-      <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} placeholder="Para que se acuerde de ti" /></label>
+      <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} defaultValue={msg} placeholder="Para que se acuerde de ti" /></label>
       {s.error && <p className="formerr" role="alert">{s.error}</p>}
       <Submit className="btn acc wide" pendingText="Enviando…">Enviar mi perfil</Submit>
       <p className="small mute" style={{ textAlign: 'center' }}>{p.firstName} decidirá si te guarda. Si no lo hace, no recibirás ningún aviso.</p>
@@ -96,7 +97,7 @@ function SaveForm({ p, categories, onClose }: { p: Props; categories: string[]; 
       </div>
     </div>
   );
-  const def = p.view === 'business' ? 'Business' : p.view === 'night' && categories.includes('Fiesta') ? 'Fiesta' : 'Social';
+  const def = p.view === 'business' ? 'Business' : categories.includes('Fiesta') ? 'Fiesta' : 'Social';
   return (
     <form action={action}>
       <input type="hidden" name="handle" value={p.handle} />
@@ -131,14 +132,25 @@ function SaveForm({ p, categories, onClose }: { p: Props; categories: string[]; 
 
 export function PublicActions(p: Props) {
   const [open, setOpen] = useState<null | 'send' | 'save'>(p.autoSave && !p.savedId ? 'save' : null);
+  const [msg, setMsg] = useState('');
   const close = () => setOpen(null);
   const night = p.view === 'night';
+  const { canSend } = p;
+  useEffect(() => {
+    const h = (e: Event) => {
+      if (!canSend) return;
+      setMsg(((e as CustomEvent).detail?.message as string | undefined)?.slice(0, 140) ?? '');
+      setOpen('send');
+    };
+    window.addEventListener(SEND_EVENT, h);
+    return () => window.removeEventListener(SEND_EVENT, h);
+  }, [canSend]);
   return (
     <>
       <div className="acts">
-        <a className={`btn ${night || p.view === 'social' ? 'acc' : ''}`} href={`/@${p.handle}/vcard`}><Icon name="phone" />Guardar contacto</a>
+        <a className={`btn ${night ? 'acc' : ''}`} href={`/@${p.handle}/vcard`}><Icon name="phone" />Guardar contacto</a>
         {p.canSend ? (
-          <button type="button" className="btn sec" onClick={() => setOpen('send')}><Icon name="send" />Enviarle el mío</button>
+          <button type="button" className="btn sec" onClick={() => { setMsg(''); setOpen('send'); }}><Icon name="send" />Enviarle el mío</button>
         ) : (
           <button type="button" className="btn sec" disabled title={p.sendBlockedReason ?? ''}>Enviarle el mío</button>
         )}
@@ -152,7 +164,7 @@ export function PublicActions(p: Props) {
 
       {open === 'send' && (
         <Sheet title={`Envía tu contacto a ${p.firstName}`} onClose={close}>
-          {p.viewer.kind === 'member' ? <MineForm p={{ ...p, viewer: p.viewer }} onClose={close} /> : <LiteForm p={p} onClose={close} />}
+          {p.viewer.kind === 'member' ? <MineForm p={{ ...p, viewer: p.viewer }} onClose={close} msg={msg} /> : <LiteForm p={p} onClose={close} msg={msg} />}
         </Sheet>
       )}
       {open === 'save' && (

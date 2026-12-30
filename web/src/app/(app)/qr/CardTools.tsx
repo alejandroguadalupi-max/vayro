@@ -4,9 +4,8 @@ import QRCode from 'qrcode';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
-import { Sheet } from '@/components/Sheet';
 
-type Props = { name: string; handle: string; tagline: string; photoUrl: string | null; qrUrl: string };
+type Props = { name: string; handle: string; tagline: string; photoUrl: string | null; qrUrl: string; view: 'night' | 'business' };
 
 const loadImage = (src: string) =>
   new Promise<HTMLImageElement>((ok, ko) => {
@@ -26,8 +25,14 @@ async function wallpaper(p: Props): Promise<Blob> {
   c.height = H;
   const g = c.getContext('2d')!;
   const bg = g.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#2F45FF');
-  bg.addColorStop(1, '#0E0F12');
+  if (p.view === 'night') {
+    bg.addColorStop(0, '#2a0f3d');
+    bg.addColorStop(0.55, '#7a1f5c');
+    bg.addColorStop(1, '#05040a');
+  } else {
+    bg.addColorStop(0, '#2F45FF');
+    bg.addColorStop(1, '#05060c');
+  }
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
@@ -99,38 +104,16 @@ async function wallpaper(p: Props): Promise<Blob> {
 
 export function CardTools(p: Props) {
   const router = useRouter();
-  const [sheet, setSheet] = useState<null | 'install'>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const [installEvt, setInstallEvt] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
-  const [standalone, setStandalone] = useState(false);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-    const mq = window.matchMedia('(display-mode: standalone)');
-    const nav = navigator as Navigator & { standalone?: boolean };
-    const t = setTimeout(() => setStandalone(mq.matches || !!nav.standalone), 0);
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setInstallEvt(e as Event & { prompt: () => Promise<void> });
-    };
     // Al volver a la app, se refresca: si has cambiado de modo, la tarjeta cambia de color.
     const onVisible = () => document.visibilityState === 'visible' && router.refresh();
-    window.addEventListener('beforeinstallprompt', onPrompt);
     document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('beforeinstallprompt', onPrompt);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [router]);
-
-  async function install() {
-    if (installEvt) {
-      await installEvt.prompt();
-      setInstallEvt(null);
-    } else setSheet('install');
-  }
 
   async function saveWallpaper() {
     setBusy(true);
@@ -158,37 +141,11 @@ export function CardTools(p: Props) {
   }
 
   return (
-    <>
-      <div className="stack" style={{ marginTop: 18 }}>
-        {!standalone && (
-          <button type="button" className="btn acc wide" onClick={install}>
-            <Icon name="plus" />Añadir a la pantalla de inicio
-          </button>
-        )}
-        <button type="button" className="btn sec wide" onClick={saveWallpaper} disabled={busy}>
-          <Icon name="dl" />{busy ? 'Creando la imagen…' : 'Fondo de pantalla con mi QR'}
-        </button>
-        {msg && <p className="small mute" role="status" style={{ textAlign: 'center' }}>{msg}</p>}
-      </div>
-      <p className="small mute" style={{ marginTop: 14, textAlign: 'center' }}>
-        Con la pantalla de inicio tienes tu tarjeta a un toque, como un pase de la cartera, y abre aunque no tengas cobertura.
-      </p>
-      {sheet === 'install' && (
-        <Sheet title="Añadir a la pantalla de inicio" onClose={() => setSheet(null)}>
-          <p className="sec-t" style={{ marginTop: 0 }}>En iPhone (Safari)</p>
-          <ol className="small" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
-            <li>Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li>
-            <li>Baja y elige <b>Añadir a pantalla de inicio</b>.</li>
-            <li>Pulsa <b>Añadir</b>. Aparecerá el icono de Vayro, que abre directamente tu tarjeta.</li>
-          </ol>
-          <p className="sec-t">En Android (Chrome)</p>
-          <ol className="small" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
-            <li>Pulsa el menú <b>⋮</b> arriba a la derecha.</li>
-            <li>Elige <b>Añadir a pantalla de inicio</b> o <b>Instalar aplicación</b>.</li>
-          </ol>
-          <button type="button" className="btn sec wide" style={{ marginTop: 20 }} onClick={() => setSheet(null)}>Entendido</button>
-        </Sheet>
-      )}
-    </>
+    <div className="stack" style={{ marginTop: 18 }}>
+      <button type="button" className="btn sec wide" onClick={saveWallpaper} disabled={busy}>
+        <Icon name="dl" />{busy ? 'Creando la imagen…' : 'Fondo de pantalla con mi QR'}
+      </button>
+      {msg && <p className="small mute" role="status" style={{ textAlign: 'center' }}>{msg}</p>}
+    </div>
   );
 }

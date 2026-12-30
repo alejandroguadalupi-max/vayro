@@ -10,12 +10,13 @@ import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { SITE_URL } from '@/lib/env';
 import { dayDiff, localDate, relativeDay, STATUS_LABEL, type ContactRow } from '@/lib/contacts';
-import { VIEW_LABEL } from '@/lib/profile';
+import { activeView, asView, VIEW_LABEL } from '@/lib/profile';
+import { NightKit } from '@/components/NightKit';
 import { acceptRequest, blockRequest, ignoreRequest, reminderDone } from '../actions';
 
 export const metadata: Metadata = { title: 'Panel' };
 
-type Req = { id: string; kind: 'lite' | 'tap'; view: 'social' | 'business' | null; name: string; instagram: string; phone: string; message: string; via: string; created_at: string };
+type Req = { id: string; kind: 'lite' | 'tap'; view: string | null; name: string; instagram: string; phone: string; message: string; via: string; created_at: string };
 
 export default async function PanelPage() {
   const me = await requireProfile('/panel');
@@ -62,6 +63,7 @@ export default async function PanelPage() {
       <div className="dgrid">
         <div className="stack">
           {me.paused ? <PauseToggle paused /> : <ModeHero profile={me} />}
+          {!me.paused && activeView(me) === 'night' && <NightKit hasGame={(me.game ?? []).some((g) => g.pick !== null)} />}
 
           <p className="sec-t">Te han enviado su tarjeta · {requests.length}</p>
           {requests.length === 0 ? (
@@ -72,7 +74,7 @@ export default async function PanelPage() {
                 <div className="li" key={r.id} style={{ cursor: 'default', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <Avatar name={r.name} />
                   <span className="t" style={{ flex: '1 1 200px' }}>
-                    <b>{r.name} <span className={`tag ${r.kind === 'tap' ? 'acc' : ''}`} style={{ marginLeft: 4 }}>{r.kind === 'tap' ? `Tarjeta Vayro · ${VIEW_LABEL[r.view ?? 'social']}` : 'Tarjeta exprés'}</span></b>
+                    <b>{r.name} <span className={`tag ${r.kind === 'tap' ? 'acc' : ''}`} style={{ marginLeft: 4 }}>{r.kind === 'tap' ? `Tarjeta Vayro · ${VIEW_LABEL[asView(r.view)]}` : 'Tarjeta exprés'}</span></b>
                     <span style={{ whiteSpace: 'normal' }}>{[r.instagram && `@${r.instagram}`, r.phone].filter(Boolean).join(' · ')}</span>
                     {r.message && <span style={{ whiteSpace: 'normal', color: 'var(--ink)', marginTop: 4 }}>“{r.message}”</span>}
                     <span className="small">{r.via === 'nfc' ? 'Tras un toque a tu funda' : r.via === 'qr' ? 'Desde tu QR' : 'Desde tu enlace'} · {new Date(r.created_at).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: me.timezone })}</span>

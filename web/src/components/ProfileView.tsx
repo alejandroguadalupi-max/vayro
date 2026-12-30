@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { PublicLink, PublicProfile } from '@/lib/profile';
 import { Avatar } from './Avatar';
+import { GameCard } from './GameCard';
 import { IceCard } from './IceCard';
 import { Icon, linkIcon } from './Icon';
 
@@ -42,8 +43,8 @@ const Chips = ({ items, style }: { items: string[]; style?: React.CSSProperties 
  * `actions` es la zona de botones (guardar, enviar el mío), distinta en cada contexto.
  */
 export function ProfileView({ pub, actions, preview, below }: { pub: PublicProfile; actions?: ReactNode; preview?: boolean; below?: ReactNode }) {
-  const theme = pub.view === 'night' ? 'night' : pub.view === 'business' ? 'business' : '';
-  const empty = !pub.social.length && !pub.about && !pub.icebreakers.length && !pub.seeking && !pub.pro && !pub.projects.length && !pub.opps && !pub.contact.length;
+  const theme = pub.view;
+  const empty = !pub.game.length && !pub.social.length && !pub.about && !pub.icebreakers.length && !pub.seeking && !pub.pro && !pub.projects.length && !pub.opps && !pub.contact.length;
   return (
     <article className={`pp ${theme}`} style={{ ['--c' as string]: pub.coverColor }}>
       <div className="cover" />
@@ -60,6 +61,8 @@ export function ProfileView({ pub, actions, preview, below }: { pub: PublicProfi
         {pub.tagline && <p className="tl">{pub.tagline}</p>}
         {pub.meta && <p className="meta">{pub.meta}</p>}
         {actions}
+
+        {pub.game.length > 0 && <GameCard game={pub.game} name={pub.name} preview={preview} />}
 
         {pub.social.length > 0 && <Block title="Redes">{pub.social.map((l) => <LinkRow key={l.kind} l={l} preview={preview} />)}</Block>}
         {pub.about && (

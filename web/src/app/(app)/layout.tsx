@@ -3,6 +3,7 @@ import { ViewTransition } from 'react';
 import { Icon } from '@/components/Icon';
 import { Logo } from '@/components/Logo';
 import { NavLinks, TabBar } from '@/components/NavLinks';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { requireProfile } from '@/lib/dal';
 import { activeView, VIEW_LABEL } from '@/lib/profile';
 
@@ -25,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </Link>
           )}
           <Link className="btn sm sec" href="/qr" aria-label="Mi tarjeta"><Icon name="qr" size={18} /><span className="hide-sm">Mi tarjeta</span></Link>
-          <Link className="icobtn only-sm" href="/editor" aria-label="Editar mi perfil"><Icon name="user" /></Link>
+          <ThemeToggle />
           <Link className="icobtn" href="/ajustes" aria-label="Ajustes"><Icon name="gear" /></Link>
         </div>
       </header>

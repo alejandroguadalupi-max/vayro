@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Avatar } from '@/components/Avatar';
 import { Submit } from '@/components/Submit';
 import { PauseToggle } from '@/components/PauseToggle';
+import { ThemePicker } from '@/components/ThemeToggle';
 import { getUserEmail, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { SITE_HOST } from '@/lib/env';
@@ -35,6 +36,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </div>
       <div className="grid2" style={{ alignItems: 'start' }}>
         <div className="stack">
+          <div className="card">
+            <h3>Apariencia</h3>
+            <p className="mute small" style={{ marginTop: 4, marginBottom: 14 }}>En automático sigue el modo de tu móvil.</p>
+            <ThemePicker />
+          </div>
           <div className="card">
             <h3>Cuenta</h3>
             <p className="small mute" style={{ marginTop: 4 }}>Accedes con <b>{email}</b>.</p>

@@ -12,7 +12,7 @@ const contact = (o: Partial<ContactRow> = {}): ContactRow => ({
   id: 'c1', owner_id: 'u1', linked_profile_id: null, name: 'Marcos Ibáñez', links: { instagram: 'marcos.ib', email: 'm@p.es' }, role: 'CEO', company: 'Pagora',
   offers: [], seeks: [], category: 'Business', status: 'seguimiento', met_on: '2026-12-24', place: 'Coworking, Chamberí', event: 'Startup Night',
   tags: ['fintech'], note: 'Busca diseñador; enviar "portfolio"', reminder_on: '2026-12-30', reminder_text: 'Enviar portfolio', reminder_done: false,
-  source: 'nfc', card: null, mode: 'social', created_at: '', updated_at: '', ...o,
+  source: 'nfc', card: null, mode: 'night', created_at: '', updated_at: '', ...o,
 });
 
 describe('handle', () => {
@@ -89,12 +89,12 @@ describe('vCard', () => {
   });
   it('desde perfil público no incluye lo oculto', () => {
     const row = {
-      id: 'u', handle: 'alex', display_name: 'Alex García', tagline: '', city: '', cover_color: '#000000', photo_url: null, verified: false,
+      id: 'u', handle: 'alex', display_name: 'Alex García', tagline: '', taglines: {}, game: [], city: '', cover_color: '#000000', photo_url: null, verified: false,
       social: { instagram: 'alex' }, about: '', interests: [], icebreakers: [], seeking: '', pro: { company: 'Norte', email: 'a@n.es' }, projects: [], offers: [], seeks: [],
-      contact: { whatsapp: '+34 600' }, visibility: DEFAULT_VISIBILITY, default_view: 'social', schedule_on: false, schedule: [], view_override: null,
+      contact: { whatsapp: '+34 600' }, visibility: DEFAULT_VISIBILITY, default_view: 'night', schedule_on: false, schedule: [], view_override: null,
       timezone: 'Europe/Madrid', request_policy: 'anyone', visit_counter: true, categories: [], paused: false,
     } as ProfileRow;
-    const social = vcardFromPublic(toPublic(row, 'social'), 'https://tap.example/@alex');
+    const social = vcardFromPublic(toPublic(row, 'night'), 'https://tap.example/@alex');
     expect(social).not.toContain('Norte');
     expect(social).not.toContain('+34 600');
     expect(social).toContain('instagram.com/alex');

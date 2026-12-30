@@ -1,5 +1,5 @@
 // Tipos y utilidades de la agenda (sin dependencias de servidor).
-import type { PublicLink, PublicProfile, View } from './profile';
+import { asView, type PublicLink, type PublicProfile, type View } from './profile';
 
 export const STATUSES = ['nuevo', 'hablando', 'seguimiento', 'hecho'] as const;
 export type ContactStatus = (typeof STATUSES)[number];
@@ -118,6 +118,6 @@ export function cardFace(c: ContactRow): { name: string; tagline: string; meta: 
     meta: card?.meta || [c.role, c.company].filter(Boolean).join(' · '),
     photoUrl: card?.photoUrl ?? null,
     coverColor: card?.coverColor ?? '#475467',
-    mode: c.mode ?? 'social',
+    mode: asView(c.mode),
   };
 }

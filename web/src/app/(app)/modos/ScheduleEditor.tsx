@@ -6,7 +6,25 @@ import { scheduledView, toMinutes, VIEW_LABEL, VIEWS, type ScheduleRule, type Vi
 import { saveSchedule } from './actions';
 
 const DAYS: [number, string][] = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']];
-const COLOR: Record<View, string> = { social: '#2F45FF', night: '#FF8FA3', business: '#0E0F12' };
+const COLOR: Record<View, string> = { night: 'var(--night)', business: 'var(--biz)' };
+const rid = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random()).slice(2));
+const PRESETS: { name: string; desc: string; make: () => Pick<State, 'default_view' | 'schedule'> }[] = [
+  {
+    name: 'Trabajo y noche',
+    desc: 'Business de lunes a viernes de 9 a 19, Night el resto.',
+    make: () => ({ default_view: 'night', schedule: [{ id: rid(), view: 'business', days: [1, 2, 3, 4, 5], from: '09:00', to: '19:00' }] }),
+  },
+  {
+    name: 'Solo fines de semana',
+    desc: 'Night jueves, viernes y sábado de 21 a 6. Business el resto.',
+    make: () => ({ default_view: 'business', schedule: [{ id: rid(), view: 'night', days: [4, 5, 6], from: '21:00', to: '06:00' }] }),
+  },
+  {
+    name: 'Noches siempre',
+    desc: 'Night todos los días de 20 a 6, Business de día.',
+    make: () => ({ default_view: 'business', schedule: [{ id: rid(), view: 'night', days: [0, 1, 2, 3, 4, 5, 6], from: '20:00', to: '06:00' }] }),
+  },
+];
 
 type State = { schedule_on: boolean; default_view: View; schedule: ScheduleRule[]; timezone: string };
 
@@ -37,7 +55,7 @@ export function ScheduleEditor({ initial }: { initial: State }) {
 
   const upd = (id: string, patch: Partial<ScheduleRule>) => setS((x) => ({ ...x, schedule: x.schedule.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   const add = () =>
-    setS((x) => ({ ...x, schedule: [...x.schedule, { id: crypto.randomUUID(), view: 'business', days: [1, 2, 3, 4, 5], from: '09:00', to: '19:00' }] }));
+    setS((x) => ({ ...x, schedule: [...x.schedule, { id: rid(), view: x.default_view === 'night' ? 'business' : 'night', days: [1, 2, 3, 4, 5], from: '09:00', to: '19:00' }] }));
 
   const save = () =>
     start(async () => {
@@ -63,6 +81,15 @@ export function ScheduleEditor({ initial }: { initial: State }) {
 
       {s.schedule_on && (
         <div style={{ marginTop: 16 }}>
+          <p className="sec-t" style={{ marginTop: 0 }}>Empieza rápido</p>
+          <div className="presets">
+            {PRESETS.map((p) => (
+              <button key={p.name} type="button" className="preset" onClick={() => setS((x) => ({ ...x, ...p.make() }))}>
+                <b>{p.name}</b>
+                <span>{p.desc}</span>
+              </button>
+            ))}
+          </div>
           {s.schedule.map((r) => (
             <div key={r.id} className="card flat" style={{ padding: 14, marginTop: 10 }}>
               <div className="row between">

@@ -28,6 +28,11 @@ const blockVis = z.object(Object.fromEntries(BLOCK_KEYS.map((k) => [k, z.boolean
 export const profileEditSchema = z.object({
   display_name: text(60).min(1, 'Escribe tu nombre.'),
   tagline: opt(100),
+  taglines: z.object({ night: opt(100), business: opt(100) }).default({ night: '', business: '' }),
+  game: z
+    .array(z.object({ a: text(40), b: text(40), pick: z.union([z.literal(0), z.literal(1), z.null()]) }))
+    .max(8, 'Máximo 8 preguntas.')
+    .default([]),
   city: opt(60),
   cover_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   photo_url: z.string().url().max(500).nullable(),
@@ -93,7 +98,7 @@ export const onboardingSchema = z.object({
   instagram: userName.optional().default(''),
   phone: phone.optional().default(''),
   show_phone: z.literal('on').optional(),
-  default_view: z.enum(['social', 'business']),
+  default_view: z.enum(['night', 'business']).catch('night'),
 });
 
 export const liteRequestSchema = z

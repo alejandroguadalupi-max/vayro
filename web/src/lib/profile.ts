@@ -1,10 +1,17 @@
 // Lógica de dominio del perfil. Sin dependencias de servidor: la usan tanto las páginas
 // del servidor como la vista previa del editor en el navegador.
 
-export const VIEWS = ['social', 'night', 'business'] as const;
+export const VIEWS = ['night', 'business'] as const;
 export type View = (typeof VIEWS)[number];
 
-export const VIEW_LABEL: Record<View, string> = { social: 'Social', night: 'Night', business: 'Business' };
+export const VIEW_LABEL: Record<View, string> = { night: 'Night', business: 'Business' };
+export const VIEW_HINT: Record<View, string> = {
+  night: 'Para salir y conocer gente: redes, sobre ti, rompehielos y el juego.',
+  business: 'Para el trabajo: empresa, servicios, proyectos y contacto.',
+};
+
+/** Los datos antiguos pueden traer 'social': ahora es Night. */
+export const asView = (v: unknown): View => (v === 'business' ? 'business' : 'night');
 
 export const BLOCK_KEYS = ['social', 'about', 'ice', 'seeking', 'pro', 'projects', 'opps', 'contact'] as const;
 export type BlockKey = (typeof BLOCK_KEYS)[number];
@@ -20,11 +27,17 @@ export const BLOCK_LABEL: Record<BlockKey, string> = {
   contact: 'Contacto directo',
 };
 
-/** Night hereda Social pero nunca muestra estos bloques. */
-export const NIGHT_HIDDEN: readonly BlockKey[] = ['pro', 'projects', 'opps', 'contact'];
+/** Night nunca muestra los bloques de trabajo. */
+export const NIGHT_HIDDEN: readonly BlockKey[] = ['pro', 'projects', 'opps'];
 
 export type BlockVisibility = Record<BlockKey, boolean>;
+/** `social` guarda la visibilidad de Night (nombre heredado de cuando existía el modo Social). */
 export type Visibility = { social: BlockVisibility; business: BlockVisibility };
+/** Clave de almacenamiento de la visibilidad de cada modo. */
+export const VIS_KEY: Record<View, keyof Visibility> = { night: 'social', business: 'business' };
+
+export type GamePair = { a: string; b: string; pick: 0 | 1 | null };
+export type Taglines = Partial<Record<View, string>>;
 
 export const SOCIAL_NETWORKS = [
   { key: 'instagram', label: 'Instagram', url: (h: string) => `https://instagram.com/${h}` },
@@ -49,6 +62,8 @@ export type ProfileRow = {
   handle: string;
   display_name: string;
   tagline: string;
+  taglines: Taglines;
+  game: GamePair[];
   city: string;
   cover_color: string;
   photo_url: string | null;
@@ -130,11 +145,11 @@ export function scheduledRule(p: ScheduleSource, at: Date): ScheduleRule | null 
   return null;
 }
 
-export const scheduledView = (p: ScheduleSource, at: Date): View => scheduledRule(p, at)?.view ?? p.default_view;
+export const scheduledView = (p: ScheduleSource, at: Date): View => asView(scheduledRule(p, at)?.view ?? p.default_view);
 
 export function activeView(p: ScheduleSource & Pick<ProfileRow, 'view_override'>, at = new Date()): View {
   const o = p.view_override;
-  if (o && new Date(o.until).getTime() > at.getTime()) return o.view;
+  if (o && new Date(o.until).getTime() > at.getTime()) return asView(o.view);
   return scheduledView(p, at);
 }
 
@@ -185,10 +200,18 @@ export type PublicProfile = {
   projects: Project[];
   opps: { offers: string[]; seeks: string[] } | null;
   contact: PublicLink[];
+  /** Juego «¿Cuánto coincidimos?» (solo en Night). */
+  game: GamePair[];
 };
 
 const clean = (s: string | undefined | null) => (s ?? '').trim();
-const firstName = (n: string) => clean(n).split(/\s+/)[0] ?? '';
+
+/** Frase de cabecera de cada modo, independiente. Night hereda la frase antigua si aún no tiene la suya. */
+export const taglineFor = (p: Pick<ProfileRow, 'tagline' | 'taglines'>, view: View) => {
+  const own = p.taglines?.[view];
+  if (typeof own === 'string') return clean(own);
+  return view === 'night' ? clean(p.tagline) : '';
+};
 
 export function webHref(web: string): string {
   const w = clean(web).replace(/^https?:\/\//i, '');
@@ -222,9 +245,9 @@ export function toPublic(p: ProfileRow, view: View): PublicProfile {
   return {
     handle: p.handle,
     view,
-    name: view === 'night' ? firstName(p.display_name) : clean(p.display_name),
-    tagline: clean(p.tagline),
-    meta: view === 'business' ? [clean(pro.role), clean(pro.company)].filter(Boolean).join(' · ') : view === 'night' ? '' : clean(p.city),
+    name: clean(p.display_name),
+    tagline: taglineFor(p, view),
+    meta: view === 'business' ? [clean(pro.role), clean(pro.company)].filter(Boolean).join(' · ') : clean(p.city),
     photoUrl: p.photo_url,
     coverColor: p.cover_color,
     verified: p.verified,
@@ -238,6 +261,7 @@ export function toPublic(p: ProfileRow, view: View): PublicProfile {
     projects: v.projects ? (p.projects ?? []).filter((x) => clean(x.title)) : [],
     opps: v.opps && (p.offers?.length || p.seeks?.length) ? { offers: p.offers ?? [], seeks: p.seeks ?? [] } : null,
     contact: v.contact ? contactLinks : [],
+    game: view === 'night' ? (p.game ?? []).filter((g) => clean(g.a) && clean(g.b) && g.pick !== null).slice(0, 8) : [],
   };
 }
 

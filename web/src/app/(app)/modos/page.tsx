@@ -10,7 +10,6 @@ export const metadata: Metadata = { title: 'Modos' };
 
 export default async function ModesPage() {
   const me = await requireProfile('/modos');
-  const s = visibilityFor(me.visibility, 'social');
   const n = visibilityFor(me.visibility, 'night');
   const b = visibilityFor(me.visibility, 'business');
   return (
@@ -18,7 +17,7 @@ export default async function ModesPage() {
       <div className="ph">
         <div>
           <h1>Modos</h1>
-          <p>Una sola dirección en tu funda. El servidor decide qué perfil enseñar según el modo activo.</p>
+          <p>Tu funda tiene un solo enlace, pero dos caras: Night para salir y conocer gente, Business para el trabajo. Prográmalas por horas y cambian solas.</p>
         </div>
       </div>
       <div className="dgrid">
@@ -29,15 +28,14 @@ export default async function ModesPage() {
         <div className="stack">
           <div className="card">
             <h3>Qué ve cada modo</h3>
-            <p className="mute small" style={{ marginTop: 4 }}>Night hereda Social, pero oculta siempre apellido, ciudad, datos profesionales y contacto.</p>
+            <p className="mute small" style={{ marginTop: 4 }}>Night nunca enseña tus datos profesionales. Cada modo tiene además su propia frase, y Night incluye tu juego «¿Cuánto coincidimos?».</p>
             <div style={{ overflowX: 'auto', marginTop: 10 }}>
               <table>
-                <thead><tr><th>Bloque</th><th className="c">Social</th><th className="c">Night</th><th className="c">Business</th></tr></thead>
+                <thead><tr><th>Bloque</th><th className="c">Night</th><th className="c">Business</th></tr></thead>
                 <tbody>
                   {BLOCK_KEYS.map((k) => (
                     <tr key={k}>
                       <td>{BLOCK_LABEL[k]}</td>
-                      <td className="c">{s[k] ? <Icon name="check" /> : <span className="mute">—</span>}</td>
                       <td className="c">{NIGHT_HIDDEN.includes(k) ? <span className="mute small">Oculto</span> : n[k] ? <Icon name="check" /> : <span className="mute">—</span>}</td>
                       <td className="c">{b[k] ? <Icon name="check" /> : <span className="mute">—</span>}</td>
                     </tr>

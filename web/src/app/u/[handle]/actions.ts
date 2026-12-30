@@ -77,7 +77,7 @@ export async function sendMine(_p: ActionState, fd: FormData): Promise<ActionSta
   if (!me) return { error: 'Inicia sesión para enviar tu perfil.' };
   const handle = String(fd.get('handle') ?? '').toLowerCase();
   const view = viewSchema.safeParse(fd.get('view'));
-  if (!view.success || view.data === 'night') return { error: 'Elige Social o Business.' };
+  if (!view.success) return { error: 'Elige Night o Business.' };
   const target = await loadTarget(handle);
   if (!target) return { error: 'Este perfil ya no existe.' };
   if (target.id === me.id) return { error: 'Es tu propio perfil.' };
@@ -101,7 +101,7 @@ export async function sendMine(_p: ActionState, fd: FormData): Promise<ActionSta
     kind: 'tap',
     view: view.data,
     name: me.display_name || me.handle,
-    instagram: view.data === 'social' && me.visibility.social.social ? me.social.instagram ?? '' : '',
+    instagram: view.data === 'night' && me.visibility.social.social ? me.social.instagram ?? '' : '',
     message: String(fd.get('message') ?? '').trim().slice(0, 140),
     via,
     consent_at: new Date().toISOString(),

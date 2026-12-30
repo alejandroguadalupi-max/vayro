@@ -21,7 +21,12 @@ export async function saveProfile(input: ProfileEdit): Promise<SaveResult> {
   const supabase = await createClient();
   const { error } = await supabase
     .from('profiles')
-    .update({ ...d, projects: d.projects.filter((p) => p.title) })
+    .update({
+      ...d,
+      tagline: d.taglines.night,
+      projects: d.projects.filter((p) => p.title),
+      game: d.game.filter((g) => g.a && g.b).map((g) => ({ a: g.a, b: g.b, pick: g.pick })),
+    })
     .eq('id', me.id);
   if (error) return { ok: false, error: 'No se pudo guardar. Revisa los campos e inténtalo de nuevo.' };
 

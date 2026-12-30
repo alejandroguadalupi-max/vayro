@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getMyProfile, requireProfile } from '@/lib/dal';
-import { activeView, contactSnapshot, manualViewChange, meetMode, toPublic } from '@/lib/profile';
+import { activeView, asView, contactSnapshot, manualViewChange, meetMode, toPublic, type View } from '@/lib/profile';
 import { resolveProfileById } from '@/lib/public-profile';
 import { localDate } from '@/lib/contacts';
 import { viewSchema } from '@/lib/validation';
@@ -37,11 +37,11 @@ export async function acceptRequest(fd: FormData) {
     name: r.name,
     links: { ...(r.instagram ? { instagram: r.instagram } : {}), ...(r.phone ? { phone: r.phone } : {}) },
   };
-  let theirView: 'social' | 'night' | 'business' = r.view ?? 'social';
+  let theirView: View = asView(r.view);
   if (r.kind === 'tap' && r.from_profile_id) {
     const other = await resolveProfileById(r.from_profile_id);
     if (other) {
-      const pub = toPublic(other.row, r.view ?? 'social');
+      const pub = toPublic(other.row, asView(r.view));
       const snap = contactSnapshot(pub);
       theirView = pub.view;
       fields = { name: other.row.display_name || r.name, linked_profile_id: other.row.id, ...snap, links: { ...snap.links, tap: other.row.handle }, card: pub };
@@ -53,7 +53,7 @@ export async function acceptRequest(fd: FormData) {
     .insert({
       ...fields,
       owner_id: me.id,
-      category: r.view === 'business' ? 'Business' : 'Social',
+      category: r.view === 'business' ? 'Business' : me.categories.includes('Fiesta') ? 'Fiesta' : 'Social',
       note: r.message ?? '',
       met_on: localDate(me.timezone),
       source: 'exchange',

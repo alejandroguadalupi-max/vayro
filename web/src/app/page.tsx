@@ -4,7 +4,8 @@ import { Logo } from '@/components/Logo';
 
 const FEATURES = [
   { icon: 'phone', t: 'Guardan tu número en un toque', d: 'Quien toca tu funda pulsa «Guardar contacto» y tu teléfono, tu foto y tus redes entran en su agenda del móvil.' },
-  { icon: 'clock', t: 'Social, Night o Business', d: 'Enseña una cosa en el trabajo y otra un sábado por la noche. Cámbialo a mano o prográmalo por horas.' },
+  { icon: 'clock', t: 'Night o Business', d: 'Night para salir y conocer gente, Business para el trabajo. Cada uno con su frase. Cámbialo con un toque o prográmalo por horas.' },
+  { icon: 'spark', t: '¿Cuánto coincidimos?', d: 'En Night, quien toca tu funda juega a elegir entre dos opciones y ve al instante cuánto coincidís. El hielo se rompe solo.' },
   { icon: 'cards', t: 'Tarjetas de quien conoces', d: 'Guarda la tarjeta entera de cada persona, en la categoría de cómo la conociste, y deslízalas como un álbum.' },
   { icon: 'scan', t: '¿Sin NFC? Escanea su QR', d: 'Si el otro móvil no lee NFC, lee su QR desde Vayro y se guarda igual. Sin instalar nada.' },
   { icon: 'cal', t: 'Calendario de encuentros', d: 'Cada día que conoces a alguien se colorea. Toca un día y recuerda con quién estuviste.' },

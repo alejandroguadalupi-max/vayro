@@ -35,7 +35,8 @@ export async function createProfile(_prev: OnboardingState, fd: FormData): Promi
     id: uid,
     handle: d.handle,
     display_name: d.display_name,
-    tagline: d.tagline,
+    tagline: d.default_view === 'night' ? d.tagline : '',
+    taglines: { [d.default_view]: d.tagline },
     social: d.instagram ? { instagram: d.instagram } : {},
     ...(d.phone
       ? {
