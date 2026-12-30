@@ -13,13 +13,13 @@ export function LoginForm({ next }: { next: string }) {
       <div>
         <h1 style={{ fontSize: 36 }}>Revisa tu correo</h1>
         <p className="mute" style={{ marginTop: 10 }}>
-          Hemos enviado un enlace de acceso a <b>{s1.email}</b>. Ábrelo en este dispositivo, o escribe aquí el código de 6 cifras del email.
+          Hemos enviado un enlace de acceso a <b>{s1.email}</b>. Ábrelo en este dispositivo, o escribe aquí el código del email.
         </p>
         <form action={verify} className="stack" style={{ marginTop: 24 }}>
           <input type="hidden" name="email" value={s1.email} />
           <label className="f">
             <span>Código</span>
-            <input className="in" name="token" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required style={{ letterSpacing: 6, fontSize: 22 }} />
+            <input className="in" name="token" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6,8}" maxLength={8} required style={{ letterSpacing: 6, fontSize: 22 }} />
           </label>
           {s2.error && <p className="formerr" role="alert">{s2.error}</p>}
           <Submit className="btn acc wide" pendingText="Comprobando…">Entrar</Submit>

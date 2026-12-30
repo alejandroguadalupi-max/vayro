@@ -30,7 +30,7 @@ export async function sendLink(_prev: LoginState, fd: FormData): Promise<LoginSt
 export async function verifyCode(_prev: LoginState, fd: FormData): Promise<LoginState> {
   const email = String(fd.get('email') ?? '').trim().toLowerCase();
   const token = String(fd.get('token') ?? '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(token)) return { sent: true, email, error: 'El código tiene 6 cifras.' };
+  if (!/^\d{6,8}$/.test(token)) return { sent: true, email, error: 'Revisa el código: son solo números.' };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });

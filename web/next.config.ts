@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // trabajamos con renderizado dinámico clásico en lugar de Cache Components.
   cacheComponents: false,
   // Hay un package-lock.json suelto en el directorio de usuario: fijamos la raíz al proyecto.
+  // Para abrir el servidor de desarrollo desde el móvil en la misma Wi-Fi (cámbiala si cambia tu IP).
+  allowedDevOrigins: ['192.168.178.47'],
   turbopack: { root: fileURLToPath(new URL('.', import.meta.url)) },
   async rewrites() {
     return [
