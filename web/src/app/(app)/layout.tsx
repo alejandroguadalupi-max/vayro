@@ -20,14 +20,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {profile.paused ? (
             <Link className="modepill paused" href="/panel" aria-label="Tu Vayro está en pausa"><Icon name="pause" size={14} />En pausa</Link>
           ) : (
-            <Link className="modepill" href="/modos" aria-label={`Modo activo: ${VIEW_LABEL[view]}`}>
+            <Link className="modepill" href="/panel" aria-label={`Modo activo: ${VIEW_LABEL[view]}`}>
               <span className={`dot ${view}`} />
               {VIEW_LABEL[view]}
             </Link>
           )}
           <Link className="btn sm sec" href="/qr" aria-label="Mi tarjeta"><Icon name="qr" size={18} /><span className="hide-sm">Mi tarjeta</span></Link>
           <ThemeToggle />
-          <Link className="icobtn" href="/ajustes" aria-label="Ajustes"><Icon name="gear" /></Link>
+          <Link className="icobtn setbtn" href="/ajustes" aria-label="Ajustes"><Icon name="sliders" /></Link>
         </div>
       </header>
       <main>

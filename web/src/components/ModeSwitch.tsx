@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
-import { startTransition, useOptimistic } from 'react';
+import { startTransition, useOptimistic, useRef } from 'react';
 import { setView } from '@/app/(app)/actions';
-import { VIEW_HINT, VIEW_LABEL, VIEWS, type View } from '@/lib/profile';
+import { VIEW_LABEL, VIEWS, type View } from '@/lib/profile';
 import { Icon } from './Icon';
 
-/** Tarjeta del modo activo. El cambio de modo se ve al instante y se guarda en segundo plano. */
-export function ModeSwitch({ view, reason }: { view: View; reason: string }) {
+/** Slider del modo activo: se toca o se desliza. El cambio se ve al instante y se guarda detrás. */
+export function ModeSwitch({ view }: { view: View }) {
   const [v, setV] = useOptimistic(view);
+  const startX = useRef<number | null>(null);
   const pick = (next: View) => {
     if (next === v) return;
     navigator.vibrate?.(10);
@@ -20,25 +20,28 @@ export function ModeSwitch({ view, reason }: { view: View; reason: string }) {
     });
   };
   return (
-    <div className={`modehero ${v}`}>
-      <div className="mh-glow" aria-hidden />
-      <div className="mh-top">
-        <span className="mh-k"><Icon name={v === 'night' ? 'moon' : 'brief'} /> Si alguien toca tu funda ahora, verá</span>
-        <div className="big">{VIEW_LABEL[v]}</div>
-        <p className="mh-hint">{v === view ? reason : VIEW_HINT[v]}</p>
-      </div>
-      <div className="mh-bar">
-        <div className="mh-seg" role="group" aria-label="Cambiar modo" data-on={v}>
-          <i aria-hidden />
-          {VIEWS.map((x) => (
-            <button key={x} type="button" className={x === v ? 'on' : ''} aria-pressed={x === v} onClick={() => pick(x)}>
-              <Icon name={x === 'night' ? 'moon' : 'brief'} />
-              {VIEW_LABEL[x]}
-            </button>
-          ))}
-        </div>
-        <Link className="mh-prog" href="/modos"><Icon name="clock" />Programar</Link>
-      </div>
+    <div
+      className={`mslide ${v}`}
+      role="radiogroup"
+      aria-label="Modo activo: lo que ve quien toca tu funda"
+      onPointerDown={(e) => (startX.current = e.clientX)}
+      onPointerUp={(e) => {
+        const dx = startX.current === null ? 0 : e.clientX - startX.current;
+        startX.current = null;
+        if (dx > 30) pick('business');
+        else if (dx < -30) pick('night');
+      }}
+    >
+      <i className="ms-knob" aria-hidden />
+      {VIEWS.map((x) => (
+        <button key={x} type="button" role="radio" aria-checked={x === v} className={x === v ? 'on' : ''} onClick={() => pick(x)}>
+          <Icon name={x === 'night' ? 'moon' : 'brief'} />
+          <span>
+            <b>{VIEW_LABEL[x]}</b>
+            <small>{x === v ? 'Activo ahora' : x === 'night' ? 'Para salir' : 'Para trabajar'}</small>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { ProfileView } from '@/components/ProfileView';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { contactLinks, SOURCE_LABEL, type ContactRow } from '@/lib/contacts';
-import { VIEW_LABEL } from '@/lib/profile';
+import { asView, VIEW_LABEL } from '@/lib/profile';
+import { Roulette } from '@/components/Roulette';
+import { pairSeed } from '@/lib/night';
 import { ContactForm } from './ContactForm';
 
 export const metadata: Metadata = { title: 'Contacto' };
@@ -39,6 +41,12 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           </p>
         </div>
       </div>
+
+      {(asView(c.mode) === 'night' || c.card?.view === 'night') && (
+        <div style={{ marginTop: 16 }}>
+          <Roulette seed={pairSeed(me.display_name || me.handle, c.name)} title={nuevo ? '¡Os habéis guardado! Ruleta para los dos' : 'Ruleta para los dos'} />
+        </div>
+      )}
 
       {c.card && (
         <details className="savedcard" open>

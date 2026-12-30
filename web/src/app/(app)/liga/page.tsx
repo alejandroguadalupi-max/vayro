@@ -59,7 +59,7 @@ export default async function LeaguesPage({ searchParams }: { searchParams: Prom
           <li>Se desempata por noches distintas en las que has conocido a alguien.</li>
           <li>Solo se comparten totales. Nadie de la liga ve a quién has conocido, y puedes salir cuando quieras.</li>
         </ul>
-        {!night && <p className="small" style={{ marginTop: 12, opacity: 0.85 }}>Ahora estás en otro modo. Cuando salgas, pon <Link href="/modos">Night</Link> o prográmalo para los fines de semana.</p>}
+        {!night && <p className="small" style={{ marginTop: 12, opacity: 0.85 }}>Ahora estás en otro modo. Cuando salgas, pon <Link href="/panel">Night</Link> desde Inicio.</p>}
       </div>
 
       <div className="grid2" style={{ marginTop: 18, alignItems: 'start' }}>

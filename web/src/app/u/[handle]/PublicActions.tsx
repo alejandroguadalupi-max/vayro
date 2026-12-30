@@ -4,13 +4,15 @@ import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { SEND_EVENT } from '@/components/GameCard';
 import { Icon } from '@/components/Icon';
+import { Roulette } from '@/components/Roulette';
+import { pairSeed } from '@/lib/night';
 import { Sheet } from '@/components/Sheet';
 import { Submit } from '@/components/Submit';
 import { Turnstile } from '@/components/Turnstile';
 import { VIEW_LABEL, VIEWS, type View } from '@/lib/profile';
 import { reportProfile, saveToContacts, sendLite, sendMine, type ActionState } from './actions';
 
-export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; categories: string[]; myView: View };
+export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; categories: string[]; myView: View; name: string; handle: string };
 
 type Props = {
   handle: string;
@@ -27,16 +29,18 @@ type Props = {
   autoSave?: boolean;
 };
 
-const Done = ({ text, onClose }: { text: string; onClose: () => void }) => (
+const Done = ({ text, onClose, seed }: { text: string; onClose: () => void; seed?: string }) => (
   <div>
     <p style={{ fontSize: 18 }}>{text}</p>
+    {seed && <Roulette seed={seed} compact />}
     <button type="button" className="btn sec wide" style={{ marginTop: 20 }} onClick={onClose}>Cerrar</button>
   </div>
 );
 
 function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: string }) {
   const [s, action] = useActionState<ActionState, FormData>(sendLite, {});
-  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} />;
+  const [name, setName] = useState('');
+  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} seed={p.view === 'night' && name.trim() ? pairSeed(p.firstName, name) : undefined} />;
   return (
     <>
       <p className="mute">Sin crear cuenta. Tarda 10 segundos.</p>
@@ -44,7 +48,7 @@ function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: str
         <input type="hidden" name="handle" value={p.handle} />
         <input type="hidden" name="t" value={p.t} />
         <input type="hidden" name="via" value={p.via} />
-        <label className="f"><span>Tu nombre</span><input className="in" name="name" autoComplete="given-name" maxLength={60} required /></label>
+        <label className="f"><span>Tu nombre</span><input className="in" name="name" autoComplete="given-name" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="f"><span>Instagram</span><div className="pre"><b>@</b><input className="in" name="instagram" autoCapitalize="none" maxLength={40} /></div></label>
         <label className="f"><span>o teléfono</span><input className="in" name="phone" type="tel" autoComplete="tel" maxLength={24} /></label>
         <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} defaultValue={msg} placeholder="Para que se acuerde de ti" /></label>
@@ -65,7 +69,7 @@ function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: str
 
 function MineForm({ p, onClose, msg }: { p: Props & { viewer: Extract<Viewer, { kind: 'member' }> }; onClose: () => void; msg: string }) {
   const [s, action] = useActionState<ActionState, FormData>(sendMine, {});
-  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} />;
+  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} seed={p.view === 'night' ? pairSeed(p.firstName, p.viewer.name) : undefined} />;
   return (
     <form action={action} className="stack">
       <p className="mute">Elige qué versión de ti le llega. No se comparte nada más.</p>
@@ -86,11 +90,12 @@ function MineForm({ p, onClose, msg }: { p: Props & { viewer: Extract<Viewer, { 
   );
 }
 
-function SaveForm({ p, categories, onClose }: { p: Props; categories: string[]; onClose: () => void }) {
+function SaveForm({ p, categories, onClose, myName }: { p: Props; categories: string[]; onClose: () => void; myName: string }) {
   const [s, action] = useActionState<ActionState, FormData>(saveToContacts, {});
   if (s.ok) return (
     <div>
       <p style={{ fontSize: 18 }}>{s.message}</p>
+      {p.view === 'night' && <Roulette seed={pairSeed(p.firstName, myName)} compact />}
       <div className="row" style={{ marginTop: 20 }}>
         <Link className="btn" href="/contactos">Ver mis contactos</Link>
         <button type="button" className="btn sec" onClick={onClose}>Cerrar</button>
@@ -170,7 +175,7 @@ export function PublicActions(p: Props) {
       {open === 'save' && (
         <Sheet title={`Guardar la tarjeta de ${p.firstName}`} onClose={close}>
           {p.viewer.kind === 'member' ? (
-            <SaveForm p={p} categories={p.viewer.categories} onClose={close} />
+            <SaveForm p={p} categories={p.viewer.categories} onClose={close} myName={p.viewer.name} />
           ) : (
             <div>
               <p className="mute">Para guardar su tarjeta entera, con categoría, nota y recordatorio, necesitas una cuenta Vayro gratuita. No hace falta funda.</p>

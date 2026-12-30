@@ -19,6 +19,10 @@ const nextConfig: NextConfig = {
       { source: '/@:handle/vcard', destination: '/u/:handle/vcard' },
     ];
   },
+  async redirects() {
+    // La programación por horas se quitó: el modo se cambia desde Inicio.
+    return [{ source: '/modos', destination: '/panel', permanent: false }];
+  },
   async headers() {
     return [
       {

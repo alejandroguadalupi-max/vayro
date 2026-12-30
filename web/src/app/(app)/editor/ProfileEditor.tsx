@@ -183,7 +183,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
           <h1>Tu perfil</h1>
           <p>Edita cada bloque y decide en qué modo aparece.</p>
         </div>
-        <Link className="btn sec" href="/modos">Modos y horario</Link>
       </div>
 
       <div className="editor">

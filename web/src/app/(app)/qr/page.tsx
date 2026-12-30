@@ -11,6 +11,14 @@ import { CardTools } from './CardTools';
 
 export const metadata: Metadata = { title: 'Mi tarjeta' };
 
+const Contactless = () => (
+  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+    <path d="M8.5 8.5a5 5 0 010 7" />
+    <path d="M12 6a8.5 8.5 0 010 12" />
+    <path d="M15.5 3.5a12 12 0 010 17" />
+  </svg>
+);
+
 export default async function MyCardPage() {
   const me = await requireProfile('/qr');
   const view = activeView(me);
@@ -18,29 +26,32 @@ export default async function MyCardPage() {
   const tagline = taglineFor(me, view);
   const qrUrl = `${SITE_URL}/q/${me.handle}`;
   return (
-    <div className="wrap page" style={{ maxWidth: 440 }}>
-      <TiltCard className={`pass ${view}`} label={`Tu tarjeta en modo ${VIEW_LABEL[view]}`}>
+    <div className="wrap page passpage">
+      <TiltCard className={`pass big ${view}`} label={`Tu tarjeta en modo ${VIEW_LABEL[view]}`}>
+        <span className="pass-shine" aria-hidden />
         <header className="pass-top">
-          <span className="logo" style={{ fontSize: 18, color: 'inherit' }}>vayro<i /></span>
+          <span className="logo" style={{ fontSize: 20, color: 'inherit' }}>vayro<i /></span>
           <span className="pass-mode"><Icon name={view === 'night' ? 'moon' : 'brief'} />{VIEW_LABEL[view]}</span>
         </header>
         <div className="pass-id">
           <Avatar name={name} photoUrl={me.photo_url} size="md" />
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h1 className="pass-name">{name}</h1>
             {tagline && <p className="pass-tl">{tagline}</p>}
           </div>
+          <span className="pass-nfc"><Contactless /></span>
         </div>
         <div className="pass-qr">
           <QR value={qrUrl} label="Tu código QR" />
-          <p>{SITE_HOST}/@{me.handle}</p>
         </div>
+        <footer className="pass-foot">
+          <span>{SITE_HOST}/@{me.handle}</span>
+          <span>Toca o escanea</span>
+        </footer>
       </TiltCard>
-      {me.paused && <p className="notice warn" style={{ marginTop: 14 }}>Tu Vayro está en pausa: quien escanee esto solo verá un aviso. <Link href="/panel">Reactivar</Link></p>}
-      <p className="small mute" style={{ marginTop: 14, textAlign: 'center' }}>
-        Enséñalo para que te escaneen si su móvil no lee NFC. Abre siempre el modo que tengas activo, igual que tu funda.
-      </p>
-      <CardTools name={name} handle={me.handle} tagline={tagline} photoUrl={me.photo_url} qrUrl={qrUrl} view={view} />
+      {me.paused && <p className="notice warn" style={{ marginTop: 16 }}>Tu Vayro está en pausa: quien escanee esto solo verá un aviso. <Link href="/panel">Reactivar</Link></p>}
+      <p className="small mute passnote">Enséñala a quien no tenga NFC en el móvil. Abre siempre el modo que tengas activo, igual que tu funda.</p>
+      <CardTools />
     </div>
   );
 }

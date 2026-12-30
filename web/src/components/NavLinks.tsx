@@ -10,7 +10,6 @@ const DESKTOP = [
   { href: '/calendario', label: 'Calendario' },
   { href: '/liga', label: 'Liga' },
   { href: '/editor', label: 'Perfil' },
-  { href: '/modos', label: 'Modos' },
 ] as const;
 
 const TABS = [

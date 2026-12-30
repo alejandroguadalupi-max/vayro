@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getMyProfile, requireProfile } from '@/lib/dal';
-import { activeView, asView, contactSnapshot, manualViewChange, meetMode, toPublic, type View } from '@/lib/profile';
+import { activeView, asView, contactSnapshot, meetMode, toPublic, type View } from '@/lib/profile';
 import { resolveProfileById } from '@/lib/public-profile';
 import { localDate } from '@/lib/contacts';
 import { viewSchema } from '@/lib/validation';
@@ -19,9 +19,9 @@ export async function setView(fd: FormData) {
   const profile = await requireProfile();
   const view = viewSchema.safeParse(fd.get('view'));
   if (!view.success) return;
-  const change = manualViewChange(profile, view.data);
+  // Ya no hay programación por horas: el modo elegido a mano es el que queda (y apaga un horario antiguo).
   const supabase = await createClient();
-  await supabase.from('profiles').update(change).eq('id', profile.id);
+  await supabase.from('profiles').update({ default_view: view.data, view_override: null, schedule_on: false }).eq('id', profile.id);
   revalidatePath('/', 'layout');
 }
 

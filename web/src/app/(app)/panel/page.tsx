@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
-import { ModeHero } from '@/components/ModeHero';
+import { ModeSwitch } from '@/components/ModeSwitch';
 import { QR } from '@/components/QR';
 import { Submit } from '@/components/Submit';
 import { PauseToggle } from '@/components/PauseToggle';
@@ -12,6 +12,7 @@ import { SITE_URL } from '@/lib/env';
 import { dayDiff, localDate, relativeDay, STATUS_LABEL, type ContactRow } from '@/lib/contacts';
 import { activeView, asView, VIEW_LABEL } from '@/lib/profile';
 import { NightKit } from '@/components/NightKit';
+import { nightCard, nightKey } from '@/lib/night';
 import { acceptRequest, blockRequest, ignoreRequest, reminderDone } from '../actions';
 
 export const metadata: Metadata = { title: 'Panel' };
@@ -43,6 +44,8 @@ export default async function PanelPage() {
   const visitTotal = (visits.data ?? []).reduce((a, r) => a + (r.count as number), 0);
   const device = devices.data?.[0];
   const profileUrl = `${SITE_URL}/@${me.handle}`;
+  const view = activeView(me);
+  const nk = nightKey();
 
   return (
     <div className="wrap page">
@@ -56,14 +59,16 @@ export default async function PanelPage() {
       <div className="quick">
         <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
         <Link href="/editor"><Icon name="user" /><span>Editar</span></Link>
-        <Link href="/modos"><Icon name="clock" /><span>Modos</span></Link>
         <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
+        <Link href="/liga"><Icon name="trophy" /><span>Liga</span></Link>
       </div>
 
       <div className="dgrid">
         <div className="stack">
-          {me.paused ? <PauseToggle paused /> : <ModeHero profile={me} />}
-          {!me.paused && activeView(me) === 'night' && <NightKit hasGame={(me.game ?? []).some((g) => g.pick !== null)} />}
+          {me.paused ? <PauseToggle paused /> : <ModeSwitch view={view} />}
+          {!me.paused && view === 'night' && (
+            <NightKit handle={me.handle} cardId={nightCard(me.handle, nk).id} nightKey={nk} hasGame={(me.game ?? []).some((g) => g.pick !== null)} />
+          )}
 
           <p className="sec-t">Te han enviado su tarjeta · {requests.length}</p>
           {requests.length === 0 ? (
@@ -142,7 +147,7 @@ export default async function PanelPage() {
           <div>
             <p className="sec-t" style={{ marginTop: 4 }}>Recientes</p>
             {recents.length === 0 ? (
-              <div className="empty"><p>Aún no has guardado a nadie.</p><Link className="btn sec" href="/escanear"><Icon name="scan" />Escanear un QR</Link></div>
+              <div className="empty"><p>Aún no has guardado a nadie. Cuando alguien toque tu funda y te envíe su tarjeta, aparecerá aquí.</p></div>
             ) : (
               <div className="list">
                 {recents.map((c) => (

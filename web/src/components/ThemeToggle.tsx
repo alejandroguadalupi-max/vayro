@@ -43,18 +43,18 @@ export function useTheme() {
 
 const isDark = (t: Theme) => t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-/** Botón de la cabecera: alterna claro/oscuro. */
+/** Interruptor de la cabecera: sol / luna con una bola que se desliza. La posición la pone el CSS según el tema real. */
 export function ThemeToggle() {
-  const t = useTheme();
   return (
     <button
       type="button"
-      className="icobtn themebtn"
+      className="themesw"
       aria-label="Cambiar entre modo claro y oscuro"
       onClick={() => apply(isDark(read()) ? 'light' : 'dark')}
-      suppressHydrationWarning
     >
-      <Icon name={t === 'dark' ? 'sun' : t === 'light' ? 'moon' : 'spark'} />
+      <Icon name="sun" size={14} />
+      <Icon name="moon" size={14} />
+      <i aria-hidden />
     </button>
   );
 }

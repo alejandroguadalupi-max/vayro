@@ -45,7 +45,7 @@ export default async function PublicProfilePage({ params, searchParams }: Params
   const me = uid ? await getMyProfile() : null;
   const isOwner = me?.id === row.id;
   if (row.paused && !isOwner) return <PausedCard />;
-  const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', categories: me.categories, myView: activeView(me) };
+  const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', categories: me.categories, myView: activeView(me), name: me.display_name || me.handle, handle: me.handle };
 
   let savedId: string | null = null;
   if (me && !isOwner) {
@@ -80,6 +80,7 @@ export default async function PublicProfilePage({ params, searchParams }: Params
       )}
       <ProfileView
         pub={pub}
+        draw={isOwner ? undefined : { viewerHandle: me?.handle ?? null }}
         actions={
           isOwner ? undefined : (
             <PublicActions
