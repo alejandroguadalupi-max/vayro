@@ -35,7 +35,7 @@ export function LoginForm({ next }: { next: string }) {
 
   return (
     <div>
-      <h1 style={{ fontSize: 40 }}>Entra en TAP</h1>
+      <h1 style={{ fontSize: 40 }}>Entra en Vayro</h1>
       <p className="mute" style={{ marginTop: 10 }}>Sin contraseñas. Si es tu primera vez, se crea tu cuenta.</p>
       <form action={send} className="stack" style={{ marginTop: 28 }}>
         <input type="hidden" name="next" value={next} />

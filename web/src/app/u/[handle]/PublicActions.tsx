@@ -9,7 +9,7 @@ import { Turnstile } from '@/components/Turnstile';
 import type { View } from '@/lib/profile';
 import { reportProfile, saveToContacts, sendLite, sendMine, type ActionState } from './actions';
 
-export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; categories: string[]; social: boolean; business: boolean };
+export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; categories: string[]; myView: View };
 
 type Props = {
   handle: string;
@@ -22,6 +22,8 @@ type Props = {
   t: string;
   via: 'nfc' | 'qr' | 'link';
   turnstileKey: string;
+  /** Viene de escanear su QR en Vayro: abre directamente el formulario de guardar. */
+  autoSave?: boolean;
 };
 
 const Done = ({ text, onClose }: { text: string; onClose: () => void }) => (
@@ -47,14 +49,14 @@ function LiteForm({ p, onClose }: { p: Props; onClose: () => void }) {
         <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} placeholder="Para que se acuerde de ti" /></label>
         <label className="row small" style={{ gap: 10, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
           <input type="checkbox" name="consent" style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} required />
-          <span>Doy mi consentimiento para enviar estos datos a {p.firstName}. TAP los guarda solo para entregárselos y los borra a los 30 días si no los acepta.</span>
+          <span>Doy mi consentimiento para enviar estos datos a {p.firstName}. Vayro los guarda solo para entregárselos y los borra a los 30 días si no los acepta.</span>
         </label>
         <Turnstile siteKey={p.turnstileKey} />
         {s.error && <p className="formerr" role="alert">{s.error}</p>}
         <Submit className="btn acc wide" pendingText="Enviando…">Enviar</Submit>
       </form>
       <p className="small" style={{ marginTop: 14, textAlign: 'center' }}>
-        <Link href={`/login?next=${encodeURIComponent(`/@${p.handle}`)}`}>O crea tu TAP gratis y envía tu perfil completo</Link>
+        <Link href={`/login?next=${encodeURIComponent(`/@${p.handle}`)}`}>O crea tu tarjeta Vayro gratis y envía la tuya completa</Link>
       </p>
     </>
   );
@@ -94,12 +96,13 @@ function SaveForm({ p, categories, onClose }: { p: Props; categories: string[]; 
       </div>
     </div>
   );
-  const def = p.view === 'business' ? 'Business' : 'Social';
+  const def = p.view === 'business' ? 'Business' : p.view === 'night' && categories.includes('Fiesta') ? 'Fiesta' : 'Social';
   return (
     <form action={action}>
       <input type="hidden" name="handle" value={p.handle} />
       <input type="hidden" name="via" value={p.via} />
-      <p className="sec-t" style={{ marginTop: 0 }}>Categoría</p>
+      <p className="small mute" style={{ marginTop: 0 }}>Se guarda su tarjeta entera (lo que muestra ahora) en tu agenda, dentro de la categoría que elijas.</p>
+      <p className="sec-t" style={{ marginTop: 14 }}>¿De qué lo conoces?</p>
       <div className="chips">
         {categories.map((c) => (
           <label key={c} className="chip" style={{ cursor: 'pointer' }}>
@@ -121,28 +124,28 @@ function SaveForm({ p, categories, onClose }: { p: Props; categories: string[]; 
       </div>
       {s.error && <p className="formerr" role="alert">{s.error}</p>}
       <div style={{ marginTop: 20 }}><Submit className="btn acc wide">Guardar</Submit></div>
-      <p className="small mute" style={{ marginTop: 10, textAlign: 'center' }}>Su perfil se mantiene vivo: verás lo que decida compartir.</p>
+      <p className="small mute" style={{ marginTop: 10, textAlign: 'center' }}>Su tarjeta se mantiene viva: si cambia algo, lo verás desde tu agenda.</p>
     </form>
   );
 }
 
 export function PublicActions(p: Props) {
-  const [open, setOpen] = useState<null | 'send' | 'save'>(null);
+  const [open, setOpen] = useState<null | 'send' | 'save'>(p.autoSave && !p.savedId ? 'save' : null);
   const close = () => setOpen(null);
   const night = p.view === 'night';
   return (
     <>
       <div className="acts">
-        <a className={`btn ${night || p.view === 'social' ? 'acc' : ''}`} href={`/@${p.handle}/vcard`}><Icon name="card" />Guardar contacto</a>
+        <a className={`btn ${night || p.view === 'social' ? 'acc' : ''}`} href={`/@${p.handle}/vcard`}><Icon name="phone" />Guardar contacto</a>
         {p.canSend ? (
           <button type="button" className="btn sec" onClick={() => setOpen('send')}><Icon name="send" />Enviarle el mío</button>
         ) : (
           <button type="button" className="btn sec" disabled title={p.sendBlockedReason ?? ''}>Enviarle el mío</button>
         )}
         {p.savedId ? (
-          <Link className="btn sec" style={{ gridColumn: '1/-1' }} href={`/contactos/${p.savedId}`}><Icon name="check" />Guardado en tu agenda TAP</Link>
+          <Link className="btn sec" style={{ gridColumn: '1/-1' }} href={`/contactos/${p.savedId}`}><Icon name="check" />Guardado en tu agenda Vayro</Link>
         ) : (
-          <button type="button" className="btn sec" style={{ gridColumn: '1/-1' }} onClick={() => setOpen('save')}><Icon name="plus" />Guardar en TAP con una nota</button>
+          <button type="button" className="btn sec" style={{ gridColumn: '1/-1' }} onClick={() => setOpen('save')}><Icon name="plus" />Guardar su tarjeta en Vayro</button>
         )}
       </div>
       {!p.canSend && p.sendBlockedReason && <p className="small mute" style={{ marginTop: 8 }}>{p.sendBlockedReason}</p>}
@@ -153,15 +156,15 @@ export function PublicActions(p: Props) {
         </Sheet>
       )}
       {open === 'save' && (
-        <Sheet title={`Guardar a ${p.firstName}`} onClose={close}>
+        <Sheet title={`Guardar la tarjeta de ${p.firstName}`} onClose={close}>
           {p.viewer.kind === 'member' ? (
             <SaveForm p={p} categories={p.viewer.categories} onClose={close} />
           ) : (
             <div>
-              <p className="mute">Para guardarlo con nota, lugar y recordatorio necesitas una cuenta TAP gratuita. No hace falta funda.</p>
+              <p className="mute">Para guardar su tarjeta entera, con categoría, nota y recordatorio, necesitas una cuenta Vayro gratuita. No hace falta funda.</p>
               <div className="stack" style={{ marginTop: 18 }}>
                 <Link className="btn acc wide" href={p.viewer.kind === 'nouser-profile' ? '/onboarding' : `/login?next=${encodeURIComponent(`/@${p.handle}`)}`}>
-                  {p.viewer.kind === 'nouser-profile' ? 'Termina de crear tu perfil' : 'Crear mi TAP gratis'}
+                  {p.viewer.kind === 'nouser-profile' ? 'Termina de crear tu perfil' : 'Crear mi Vayro gratis'}
                 </Link>
                 <a className="btn sec wide" href={`/@${p.handle}/vcard`}>Solo guardar en los contactos del móvil</a>
               </div>

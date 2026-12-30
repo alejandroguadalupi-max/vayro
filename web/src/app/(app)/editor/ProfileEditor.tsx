@@ -214,6 +214,18 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
           })}
 
           {Section({
+            k: 'contact',
+            title: 'Teléfono y contacto',
+            children: (
+              <>
+                <p className="notice">Activa «Visible en Social» o «Visible en Business» y tu número entra en el botón <b>Guardar contacto</b>: quien toque tu funda lo guarda en su agenda del móvil con un toque, junto a tu foto y tus redes. En Night siempre está oculto, por seguridad.</p>
+                <Field label="Teléfono"><input className="in" type="tel" value={d.contact.phone} maxLength={24} placeholder="+34 600 000 000" autoComplete="tel" onChange={(e) => setIn('contact', 'phone', e.target.value)} /></Field>
+                <Field label="WhatsApp (si es otro número)"><input className="in" type="tel" value={d.contact.whatsapp} maxLength={24} placeholder="+34 …" onChange={(e) => setIn('contact', 'whatsapp', e.target.value)} /></Field>
+                <Field label="Email"><input className="in" type="email" value={d.contact.email} maxLength={120} onChange={(e) => setIn('contact', 'email', e.target.value)} /></Field>
+              </>
+            ),
+          })}
+          {Section({
             k: 'social',
             title: 'Redes sociales',
             children: SOCIAL_NETWORKS.map((n) => (
@@ -284,7 +296,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
             k: 'seeking',
             title: 'Qué busco (opcional, 18+)',
             children: (
-              <Field label="Por aquí para…" hint="Desactivado por defecto. TAP no es una app de citas: esto solo da pistas para empezar a hablar.">
+              <Field label="Por aquí para…" hint="Desactivado por defecto. Vayro no es una app de citas: esto solo da pistas para empezar a hablar.">
                 <select className="in" value={d.seeking} onChange={(e) => set('seeking', e.target.value)}>
                   {SEEKING_OPTIONS.map((o) => <option key={o} value={o}>{o || 'Prefiero no decirlo'}</option>)}
                 </select>
@@ -345,18 +357,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
             ),
           })}
 
-          {Section({
-            k: 'contact',
-            title: 'Contacto directo',
-            children: (
-              <>
-                <p className="notice warn">Quien toque tu funda podrá verlo en los modos donde lo actives. En Night siempre está oculto.</p>
-                <Field label="WhatsApp"><input className="in" type="tel" value={d.contact.whatsapp} maxLength={24} placeholder="+34 …" onChange={(e) => setIn('contact', 'whatsapp', e.target.value)} /></Field>
-                <Field label="Email"><input className="in" type="email" value={d.contact.email} maxLength={120} onChange={(e) => setIn('contact', 'email', e.target.value)} /></Field>
-                <Field label="Teléfono"><input className="in" type="tel" value={d.contact.phone} maxLength={24} placeholder="+34 …" onChange={(e) => setIn('contact', 'phone', e.target.value)} /></Field>
-              </>
-            ),
-          })}
         </div>
 
         <div className="pv">

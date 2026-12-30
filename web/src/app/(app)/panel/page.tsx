@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon';
 import { ModeHero } from '@/components/ModeHero';
 import { QR } from '@/components/QR';
 import { Submit } from '@/components/Submit';
+import { PauseToggle } from '@/components/PauseToggle';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { SITE_URL } from '@/lib/env';
@@ -49,14 +50,23 @@ export default async function PanelPage() {
           <h1>Hola{me.display_name ? `, ${me.display_name.split(' ')[0]}` : ''}</h1>
           <p>{new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: me.timezone })}</p>
         </div>
-        <Link className="btn sec" href={`/@${me.handle}`}>Ver mi perfil público</Link>
+        <Link className="btn sec" href={`/@${me.handle}`}>Ver mi tarjeta pública</Link>
+      </div>
+
+      <div className="quick">
+        <Link href="/qr"><Icon name="qr" /><span>Mi QR</span></Link>
+        <Link href="/escanear"><Icon name="scan" /><span>Escanear</span></Link>
+        <Link href="/contactos"><Icon name="cards" /><span>Tarjetas</span></Link>
+        <Link href="/calendario"><Icon name="cal" /><span>Calendario</span></Link>
+        <Link href="/liga"><Icon name="trophy" /><span>Liga Night</span></Link>
       </div>
 
       <div className="dgrid">
         <div className="stack">
-          <ModeHero profile={me} />
+          <PauseToggle paused={me.paused} />
+          {!me.paused && <ModeHero profile={me} />}
 
-          <p className="sec-t">Te han enviado su perfil · {requests.length}</p>
+          <p className="sec-t">Te han enviado su tarjeta · {requests.length}</p>
           {requests.length === 0 ? (
             <div className="empty"><h3>Bandeja vacía</h3><p>Cuando alguien te envíe su contacto tras tocar tu funda o escanear tu QR, aparecerá aquí. Tú decides si lo guardas.</p></div>
           ) : (
@@ -65,7 +75,7 @@ export default async function PanelPage() {
                 <div className="li" key={r.id} style={{ cursor: 'default', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <Avatar name={r.name} />
                   <span className="t" style={{ flex: '1 1 200px' }}>
-                    <b>{r.name} <span className={`tag ${r.kind === 'tap' ? 'acc' : ''}`} style={{ marginLeft: 4 }}>{r.kind === 'tap' ? `Perfil TAP · ${VIEW_LABEL[r.view ?? 'social']}` : 'Tarjeta exprés'}</span></b>
+                    <b>{r.name} <span className={`tag ${r.kind === 'tap' ? 'acc' : ''}`} style={{ marginLeft: 4 }}>{r.kind === 'tap' ? `Tarjeta Vayro · ${VIEW_LABEL[r.view ?? 'social']}` : 'Tarjeta exprés'}</span></b>
                     <span style={{ whiteSpace: 'normal' }}>{[r.instagram && `@${r.instagram}`, r.phone].filter(Boolean).join(' · ')}</span>
                     {r.message && <span style={{ whiteSpace: 'normal', color: 'var(--ink)', marginTop: 4 }}>“{r.message}”</span>}
                     <span className="small">{r.via === 'nfc' ? 'Tras un toque a tu funda' : r.via === 'qr' ? 'Desde tu QR' : 'Desde tu enlace'} · {new Date(r.created_at).toLocaleString('es-ES', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: me.timezone })}</span>
@@ -131,13 +141,13 @@ export default async function PanelPage() {
               <div><div className="kpi">{rems.length}</div><p className="small mute">seguimientos</p></div>
               <div><div className="kpi">{me.visit_counter ? visitTotal : '—'}</div><p className="small mute">{me.visit_counter ? 'visitas al perfil' : 'contador apagado'}</p></div>
             </div>
-            <p className="small mute" style={{ marginTop: 12 }}>Las visitas son un total anónimo. TAP no guarda quién te ha visto.</p>
+            <p className="small mute" style={{ marginTop: 12 }}>Las visitas son un total anónimo. Vayro no guarda quién te ha visto.</p>
           </div>
 
           <div>
             <p className="sec-t" style={{ marginTop: 4 }}>Recientes</p>
             {recents.length === 0 ? (
-              <div className="empty"><p>Aún no has guardado a nadie.</p><Link className="btn sec" href="/contactos/nuevo">Añadir a mano</Link></div>
+              <div className="empty"><p>Aún no has guardado a nadie.</p><Link className="btn sec" href="/escanear"><Icon name="scan" />Escanear un QR</Link></div>
             ) : (
               <div className="list">
                 {recents.map((c) => (

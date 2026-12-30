@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getMyProfile, requireProfile } from '@/lib/dal';
-import { contactSnapshot, manualViewChange, toPublic } from '@/lib/profile';
+import { activeView, contactSnapshot, manualViewChange, meetMode, toPublic } from '@/lib/profile';
 import { resolveProfileById } from '@/lib/public-profile';
 import { localDate } from '@/lib/contacts';
 import { viewSchema } from '@/lib/validation';
@@ -35,14 +35,16 @@ export async function acceptRequest(fd: FormData) {
 
   let fields: Record<string, unknown> = {
     name: r.name,
-    links: { ...(r.instagram ? { instagram: r.instagram } : {}), ...(r.phone ? { whatsapp: r.phone } : {}) },
+    links: { ...(r.instagram ? { instagram: r.instagram } : {}), ...(r.phone ? { phone: r.phone } : {}) },
   };
+  let theirView: 'social' | 'night' | 'business' = r.view ?? 'social';
   if (r.kind === 'tap' && r.from_profile_id) {
     const other = await resolveProfileById(r.from_profile_id);
     if (other) {
       const pub = toPublic(other.row, r.view ?? 'social');
       const snap = contactSnapshot(pub);
-      fields = { name: other.row.display_name || r.name, linked_profile_id: other.row.id, ...snap, links: { ...snap.links, tap: other.row.handle } };
+      theirView = pub.view;
+      fields = { name: other.row.display_name || r.name, linked_profile_id: other.row.id, ...snap, links: { ...snap.links, tap: other.row.handle }, card: pub };
     }
   }
 
@@ -55,6 +57,7 @@ export async function acceptRequest(fd: FormData) {
       note: r.message ?? '',
       met_on: localDate(me.timezone),
       source: 'exchange',
+      mode: meetMode(activeView(me), theirView),
     })
     .select('id')
     .single();
@@ -93,4 +96,12 @@ export async function reminderDone(fd: FormData) {
   await supabase.from('contacts').update({ reminder_done: true }).eq('id', String(fd.get('id') ?? ''));
   revalidatePath('/panel');
   revalidatePath('/contactos');
+}
+
+/** Pausar o reactivar: con la pausa, la funda, el QR y el enlace solo muestran un aviso. */
+export async function setPaused(fd: FormData) {
+  const me = await requireProfile();
+  const supabase = await createClient();
+  await supabase.from('profiles').update({ paused: fd.get('paused') === '1' }).eq('id', me.id);
+  revalidatePath('/', 'layout');
 }

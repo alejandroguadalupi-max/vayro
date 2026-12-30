@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { ViewTransition } from 'react';
+import { Icon } from '@/components/Icon';
 import { Logo } from '@/components/Logo';
 import { NavLinks, TabBar } from '@/components/NavLinks';
 import { requireProfile } from '@/lib/dal';
@@ -14,14 +16,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Logo href="/panel" />
           <NavLinks />
           <span className="grow" />
-          <Link className="modepill" href="/modos" aria-label={`Modo activo: ${VIEW_LABEL[view]}`}>
-            <span className={`dot ${view}`} />
-            {VIEW_LABEL[view]}
-          </Link>
-          <Link className="btn sm sec" href={`/@${profile.handle}`}>Mi perfil</Link>
+          {profile.paused ? (
+            <Link className="modepill paused" href="/panel" aria-label="Tu Vayro está en pausa"><Icon name="pause" size={14} />En pausa</Link>
+          ) : (
+            <Link className="modepill" href="/modos" aria-label={`Modo activo: ${VIEW_LABEL[view]}`}>
+              <span className={`dot ${view}`} />
+              {VIEW_LABEL[view]}
+            </Link>
+          )}
+          <Link className="btn sm sec" href="/qr" aria-label="Mi QR"><Icon name="qr" size={18} /><span className="hide-sm">Mi QR</span></Link>
+          <Link className="icobtn only-sm" href="/editor" aria-label="Editar mi perfil"><Icon name="user" /></Link>
+          <Link className="icobtn" href="/ajustes" aria-label="Ajustes"><Icon name="gear" /></Link>
         </div>
       </header>
-      <main>{children}</main>
+      <main>
+        <ViewTransition default="vt-page">{children}</ViewTransition>
+      </main>
       <TabBar />
     </div>
   );

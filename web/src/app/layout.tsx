@@ -8,8 +8,8 @@ const tight = Inter_Tight({ subsets: ['latin'], variable: '--font-tight', weight
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: 'TAP — Your identity. Your connections.', template: '%s · TAP' },
-  description: 'Una funda para iPhone y un perfil que compartes con un toque. Y una agenda que recuerda a quién conociste, dónde y de qué hablasteis.',
+  title: { default: 'Vayro — La funda que se presenta por ti', template: '%s · Vayro' },
+  description: 'Una funda para el móvil con chip NFC: acerca otro móvil y ya tienen tu contacto. Y una agenda que recuerda a quién conociste, dónde y cuándo.',
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#FFFFFF' };

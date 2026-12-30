@@ -8,7 +8,7 @@ import { localDate, parseLink } from '@/lib/contacts';
 import { SITE_HOST } from '@/lib/env';
 import { contactSchema, firstError, newContactSchema } from '@/lib/validation';
 import { resolveProfile } from '@/lib/public-profile';
-import { contactSnapshot } from '@/lib/profile';
+import { activeView, contactSnapshot, meetMode } from '@/lib/profile';
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -21,12 +21,14 @@ export async function createContact(_prev: FormState, fd: FormData): Promise<For
   const link = parseLink(d.link, SITE_HOST);
   if (!link) return { error: 'No reconocemos ese enlace. Prueba con la dirección completa.' };
 
-  let extra: Record<string, unknown> = {};
+  const myView = activeView(me);
+  const links = { ...link.links, ...(d.phone ? { phone: d.phone } : {}), ...(d.email ? { email: d.email } : {}) };
+  let extra: Record<string, unknown> = { mode: myView };
   if (link.tapHandle) {
     const r = await resolveProfile(link.tapHandle);
-    if (r.kind === 'found' && r.row.id !== me.id) {
+    if (r.kind === 'found' && r.row.id !== me.id && !r.row.paused) {
       const snap = contactSnapshot(r.pub);
-      extra = { linked_profile_id: r.row.id, ...snap, links: { ...snap.links, tap: r.row.handle } };
+      extra = { linked_profile_id: r.row.id, ...snap, links: { ...links, ...snap.links, tap: r.row.handle }, card: r.pub, mode: meetMode(myView, r.view) };
     }
   }
 
@@ -40,7 +42,7 @@ export async function createContact(_prev: FormState, fd: FormData): Promise<For
       place: d.place,
       event: d.event,
       note: d.note,
-      links: link.links,
+      links,
       met_on: localDate(me.timezone),
       source: link.tapHandle ? 'link' : 'manual',
       ...extra,

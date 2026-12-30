@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
   // Para abrir el servidor de desarrollo desde el móvil en la misma Wi-Fi (cámbiala si cambia tu IP).
   allowedDevOrigins: ['192.168.178.47'],
   turbopack: { root: fileURLToPath(new URL('.', import.meta.url)) },
+  experimental: {
+    // Volver a una página visitada hace menos de 30 s es instantáneo (las acciones la invalidan igualmente).
+    staleTimes: { dynamic: 30 },
+  },
   async rewrites() {
     return [
       { source: '/@:handle', destination: '/u/:handle' },
@@ -23,7 +27,8 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+          // La cámara solo se usa en /escanear, desde nuestro propio origen.
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
         ],
       },
     ];

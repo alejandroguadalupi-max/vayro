@@ -3,23 +3,16 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Avatar } from '@/components/Avatar';
 import { Icon, linkIcon } from '@/components/Icon';
+import { ProfileView } from '@/components/ProfileView';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
-import { SOURCE_LABEL, type ContactRow } from '@/lib/contacts';
+import { contactLinks, SOURCE_LABEL, type ContactRow } from '@/lib/contacts';
+import { VIEW_LABEL } from '@/lib/profile';
 import { ContactForm } from './ContactForm';
 
 export const metadata: Metadata = { title: 'Contacto' };
 
-function links(c: ContactRow) {
-  const L = c.links ?? {};
-  const out: { kind: string; label: string; value: string; href: string }[] = [];
-  if (L.instagram) out.push({ kind: 'instagram', label: 'Instagram', value: `@${L.instagram}`, href: `https://instagram.com/${L.instagram}` });
-  if (L.whatsapp) out.push({ kind: 'whatsapp', label: 'WhatsApp', value: L.whatsapp, href: `https://wa.me/${L.whatsapp.replace(/\D/g, '')}` });
-  if (L.email) out.push({ kind: 'email', label: 'Email', value: L.email, href: `mailto:${L.email}` });
-  if (L.linkedin) out.push({ kind: 'linkedin', label: 'LinkedIn', value: `in/${L.linkedin}`, href: `https://www.linkedin.com/in/${L.linkedin}` });
-  if (L.web) out.push({ kind: 'web', label: 'Web', value: L.web, href: `https://${L.web.replace(/^https?:\/\//, '')}` });
-  return out;
-}
+const links = contactLinks;
 
 export default async function ContactPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string }> }) {
   const { id } = await params;
@@ -47,11 +40,28 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         </div>
       </div>
 
+      {c.card && (
+        <details className="savedcard" open>
+          <summary>
+            <span>La tarjeta que te dio</span>
+            <span className="small mute">modo {VIEW_LABEL[c.card.view] ?? 'Social'} · {new Date(c.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: me.timezone })}</span>
+          </summary>
+          <div className={`ppwrap savedpp ${c.card.view === 'night' ? 'night' : ''}`}>
+            <ProfileView pub={c.card} />
+          </div>
+        </details>
+      )}
+
       <div style={{ marginTop: 16 }}>
+        <a className="lnk" href={`/contactos/${c.id}/vcard`}>
+          <span className="ic"><Icon name="dl" /></span>
+          <span className="t"><b>Guardar en los contactos del móvil</b><span>Con su teléfono y redes</span></span>
+          <Icon name="chev" />
+        </a>
         {c.links?.tap && (
           <Link className="lnk" href={`/@${c.links.tap}`}>
-            <span className="ic"><span className="logo" style={{ fontSize: 12 }}>TAP</span></span>
-            <span className="t"><b>Perfil TAP</b><span>Siempre actualizado · @{c.links.tap}</span></span>
+            <span className="ic"><span className="logo" style={{ fontSize: 11 }}>v<i /></span></span>
+            <span className="t"><b>Su tarjeta Vayro en vivo</b><span>Siempre actualizada · @{c.links.tap}</span></span>
             <Icon name="chev" />
           </Link>
         )}

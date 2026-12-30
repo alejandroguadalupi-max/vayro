@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Avatar } from '@/components/Avatar';
 import { Submit } from '@/components/Submit';
+import { PauseToggle } from '@/components/PauseToggle';
 import { getUserEmail, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { SITE_HOST } from '@/lib/env';
@@ -38,6 +39,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <h3>Cuenta</h3>
             <p className="small mute" style={{ marginTop: 4 }}>Accedes con <b>{email}</b>.</p>
             <div style={{ marginTop: 14 }}><HandleForm current={me.handle} siteHost={SITE_HOST} /></div>
+          </div>
+          <div id="pausa">
+            <PauseToggle paused={me.paused} />
+            <p className="small mute" style={{ marginTop: 8 }}>La pausa afecta a todo a la vez: funda, QR y enlace. Si solo has perdido la funda, desactívala abajo y tu QR seguirá funcionando.</p>
           </div>
           <div className="card" id="privacidad">
             <h3>Privacidad</h3>

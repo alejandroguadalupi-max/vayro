@@ -1,6 +1,6 @@
-# TAP: web de perfiles (Next.js 16 + Supabase)
+# Vayro: la web detrás de la funda NFC (Next.js 16 + Supabase)
 
-Esta es la web real detrás de la funda NFC: perfiles públicos con modos Social, Night y Business; solicitudes de contacto con consentimiento, y la agenda TAP Contacts.
+Vayro vende fundas para el móvil con un chip NFC que abre la tarjeta de su dueño. Esta web es esa tarjeta (modos Social, Night y Business, con «Guardar contacto» y teléfono), la agenda de tarjetas guardadas por categoría, el escáner de QR para quien no tiene NFC, el calendario de encuentros, las ligas Night entre amigos y la pausa del perfil.
 La estrategia de producto está en `../docs/TAP_estrategia_producto.md`.
 
 ## Puesta en marcha
@@ -31,7 +31,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ### Opción B: Supabase en la nube
 
 1. Crea el proyecto en la región UE (Frankfurt o París) y ejecuta `npx supabase link --project-ref <ref>`.
-2. Ejecuta `npx supabase db push`. El seed no se aplica en producción.
+2. Ejecuta `npx supabase db push`, o pega cada archivo de `supabase/migrations/` en el SQL Editor, en orden. El seed no se aplica en producción.
 3. Configura la autenticación en el dashboard:
    - En Authentication → URL Configuration, pon tu dominio como Site URL y añade `https://tu-dominio/auth/confirm` a las Redirect URLs.
    - En Authentication → Email Templates, usa el contenido de `supabase/templates/magic_link.html` para «Magic Link» y para «Confirm signup». El enlace debe usar `token_hash`.

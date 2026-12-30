@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getUserId } from '@/lib/dal';
 import { handleProblem } from '@/lib/handle';
 import { firstError, onboardingSchema } from '@/lib/validation';
+import { DEFAULT_VISIBILITY } from '@/lib/profile';
 import { NEXT_COOKIE, safeNext } from '@/lib/next-path';
 
 export type OnboardingState = { error?: string; field?: string; values?: Record<string, string> };
@@ -36,6 +37,15 @@ export async function createProfile(_prev: OnboardingState, fd: FormData): Promi
     display_name: d.display_name,
     tagline: d.tagline,
     social: d.instagram ? { instagram: d.instagram } : {},
+    ...(d.phone
+      ? {
+          contact: { phone: d.phone },
+          visibility: {
+            social: { ...DEFAULT_VISIBILITY.social, contact: !!d.show_phone },
+            business: { ...DEFAULT_VISIBILITY.business, contact: !!d.show_phone },
+          },
+        }
+      : {}),
     default_view: d.default_view,
     timezone: tz,
   });

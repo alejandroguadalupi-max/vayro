@@ -46,6 +46,15 @@ export function OnboardingForm({ siteHost, suggested }: { siteHost: string; sugg
         <div className="pre"><b>@</b><input className={`in ${err('instagram') ? 'err' : ''}`} name="instagram" defaultValue={v.instagram} autoCapitalize="none" maxLength={40} /></div>
         {err('instagram') && <p className="errmsg">{err('instagram')}</p>}
       </label>
+      <label className="f">
+        <span>Teléfono (opcional)</span>
+        <input className={`in ${err('phone') ? 'err' : ''}`} name="phone" type="tel" defaultValue={v.phone} autoComplete="tel" maxLength={24} placeholder="+34 600 000 000" />
+        {err('phone') && <p className="errmsg">{err('phone')}</p>}
+      </label>
+      <label className="row small" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+        <input type="checkbox" name="show_phone" defaultChecked={v.show_phone !== undefined ? v.show_phone === 'on' : true} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
+        <span>Que quien toque mi funda pueda guardar mi número con «Guardar contacto». Nunca se muestra en modo Night.</span>
+      </label>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>¿Cómo te presentas por defecto?</legend>
         {(['social', 'business'] as const).map((m) => (

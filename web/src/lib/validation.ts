@@ -16,7 +16,7 @@ const webAddr = z
   .transform((s) => s.replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
   .refine((s) => s === '' || /^[\w-]+(\.[\w-]+)+(\/[^\s"'<>]*)?$/.test(s), 'Dirección web no válida.');
 const emailOrEmpty = z.string().trim().max(120).refine((s) => s === '' || z.email().safeParse(s).success, 'Email no válido.');
-const phone = z.string().trim().max(24).refine((s) => s === '' || /^\+?[\d\s]{6,22}$/.test(s), 'Teléfono no válido.');
+const phone = z.string().trim().max(24).refine((s) => s === '' || /^\+?[\d\s().-]{6,23}$/.test(s), 'Teléfono no válido.');
 const chipList = (maxItems: number, maxLen: number) =>
   z.array(text(maxLen).min(1)).max(maxItems, `Máximo ${maxItems}.`).default([]);
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora no válida.');
@@ -91,6 +91,8 @@ export const onboardingSchema = z.object({
   display_name: text(60).min(1, 'Escribe tu nombre.'),
   tagline: opt(100),
   instagram: userName.optional().default(''),
+  phone: phone.optional().default(''),
+  show_phone: z.literal('on').optional(),
   default_view: z.enum(['social', 'business']),
 });
 
@@ -133,6 +135,8 @@ export const contactSchema = z.object({
 export const newContactSchema = z.object({
   name: text(80).min(1, 'El nombre es obligatorio.'),
   link: opt(300),
+  phone: phone.optional().default(''),
+  email: emailOrEmpty.optional().default(''),
   category: text(30).min(1),
   place: opt(120),
   event: opt(120),

@@ -17,6 +17,6 @@ export async function GET(req: NextRequest) {
       matchesQuery(c, sp.get('q') ?? ''),
   );
   return new NextResponse(contactsToCSV(list, SITE_URL), {
-    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="tap-contactos.csv"', 'Cache-Control': 'private, no-store' },
+    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="vayro-contactos.csv"', 'Cache-Control': 'private, no-store' },
   });
 }

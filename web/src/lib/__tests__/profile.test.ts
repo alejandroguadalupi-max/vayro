@@ -12,7 +12,7 @@ const base = (over: Partial<ProfileRow> = {}): ProfileRow => ({
     { id: 'r1', view: 'business', days: [1, 2, 3, 4, 5], from: '09:00', to: '19:00' },
     { id: 'r2', view: 'night', days: [5, 6], from: '22:00', to: '05:00' },
   ],
-  view_override: null, timezone: 'Europe/Madrid', request_policy: 'aftertap', visit_counter: true, categories: ['Social'],
+  view_override: null, timezone: 'Europe/Madrid', request_policy: 'aftertap', visit_counter: true, categories: ['Social'], paused: false,
   ...over,
 });
 

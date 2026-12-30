@@ -6,10 +6,11 @@ import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { dayDiff, localDate, matchesQuery, relativeDay, STATUS_LABEL, STATUSES, type ContactRow, type ContactStatus } from '@/lib/contacts';
 import { AddCategory } from './AddCategory';
+import { MiniCard } from '@/components/ContactCard';
 
 export const metadata: Metadata = { title: 'Contactos' };
 
-type SP = { q?: string; cat?: string; estado?: string; evento?: string; orden?: string };
+type SP = { q?: string; cat?: string; estado?: string; evento?: string; orden?: string; vista?: string };
 
 function qs(sp: SP, patch: Partial<SP>) {
   const p = new URLSearchParams();
@@ -46,6 +47,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           ['Antes', list.filter((c) => dayDiff(c.met_on, today) < -31)],
         ];
   const filtered = !!(sp.q || sp.cat || sp.estado || sp.evento);
+  const asList = sp.vista === 'lista';
+  const cats = [...me.categories, ...new Set(list.map((c) => c.category).filter((c) => !me.categories.includes(c)))];
+  const byCat = cats.map((cat) => [cat, list.filter((c) => c.category === cat)] as const).filter(([, g]) => g.length);
   const exportHref = `/contactos/exportar${qs(sp, {}).replace('/contactos', '')}`;
 
   return (
@@ -53,23 +57,33 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
       <div className="ph">
         <div>
           <h1>Contactos</h1>
-          <p>Quién, dónde, cuándo y qué quedó pendiente.</p>
+          <p>Las tarjetas de la gente que conoces, ordenadas por cómo la conociste.</p>
         </div>
         <div className="row">
-          {all.length > 0 && <a className="btn sec" href={exportHref}><Icon name="dl" />Exportar CSV</a>}
-          <Link className="btn" href="/contactos/nuevo"><Icon name="plus" />Añadir</Link>
+          {all.length > 0 && <a className="btn sec" href={exportHref}><Icon name="dl" />CSV</a>}
+          <Link className="btn acc" href="/escanear"><Icon name="scan" />Escanear QR</Link>
         </div>
       </div>
 
       {all.length === 0 ? (
         <div className="empty">
           <h3>Tu agenda está vacía</h3>
-          <p>Guarda a alguien tras tocar su funda, acepta un perfil de tu bandeja o añádelo a mano.</p>
-          <Link className="btn" href="/contactos/nuevo"><Icon name="plus" />Añadir a mano</Link>
+          <p>Toca la funda de alguien con tu móvil o escanea su QR, y guarda su tarjeta. Aparecerá aquí, en la categoría que elijas.</p>
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <Link className="btn acc" href="/escanear"><Icon name="scan" />Escanear un QR</Link>
+            <Link className="btn sec" href="/contactos/nuevo"><Icon name="plus" />Añadir a mano</Link>
+          </div>
         </div>
       ) : (
         <>
           <div className="cbar">
+            <div className="row between">
+              <div className="seg" role="group" aria-label="Vista">
+                <Link className={!asList ? 'on' : ''} href={qs(sp, { vista: undefined })} aria-pressed={!asList}><Icon name="cards" size={16} />Tarjetas</Link>
+                <Link className={asList ? 'on' : ''} href={qs(sp, { vista: 'lista' })} aria-pressed={asList}><Icon name="list" size={16} />Lista</Link>
+              </div>
+              <Link className="btn ghost sm" href="/contactos/nuevo"><Icon name="plus" />Añadir a mano</Link>
+            </div>
             <form className="search" action="/contactos" role="search">
               <Icon name="search" />
               <input className="in" type="search" name="q" defaultValue={sp.q} placeholder="Buscar en nombres, notas, lugares, eventos…" aria-label="Buscar contactos" />
@@ -77,6 +91,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
               {sp.estado && <input type="hidden" name="estado" value={sp.estado} />}
               {sp.evento && <input type="hidden" name="evento" value={sp.evento} />}
               {sp.orden && <input type="hidden" name="orden" value={sp.orden} />}
+              {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
             </form>
             <div className="scroll">
               <div className="chips">
@@ -89,7 +104,8 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                 <AddCategory />
               </div>
             </div>
-            <form className="row" action="/contactos">
+            {asList && <form className="row" action="/contactos">
+              <input type="hidden" name="vista" value="lista" />
               {sp.q && <input type="hidden" name="q" value={sp.q} />}
               {sp.cat && <input type="hidden" name="cat" value={sp.cat} />}
               <select className="in" style={{ width: 'auto' }} name="estado" defaultValue={sp.estado ?? ''} aria-label="Estado">
@@ -105,8 +121,8 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                 <option value="az">A–Z</option>
               </select>
               <button className="btn sec sm" type="submit">Aplicar</button>
-              {filtered && <Link className="btn ghost sm" href="/contactos">Quitar filtros</Link>}
-            </form>
+              {filtered && <Link className="btn ghost sm" href="/contactos?vista=lista">Quitar filtros</Link>}
+            </form>}
           </div>
 
           {list.length === 0 ? (
@@ -115,6 +131,20 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
               <p>Prueba con una palabra de la nota, el lugar o el evento.</p>
               <Link className="btn sec" href="/contactos">Quitar filtros</Link>
             </div>
+          ) : !asList ? (
+            <>
+              {byCat.map(([cat, g]) => (
+                <section key={cat} className="catrow">
+                  <div className="row between">
+                    <h3>{cat} <span className="mute" style={{ fontWeight: 500 }}>{g.length}</span></h3>
+                    <Link className="btn ghost sm" href={`/contactos/tarjetas?cat=${encodeURIComponent(cat)}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ''}`}>Deslizar <Icon name="chev" /></Link>
+                  </div>
+                  <div className="cardrail">
+                    {g.map((c) => <MiniCard key={c.id} c={c} today={today} />)}
+                  </div>
+                </section>
+              ))}
+            </>
           ) : (
             <>
               <p className="small mute">{list.length} contacto{list.length === 1 ? '' : 's'}</p>

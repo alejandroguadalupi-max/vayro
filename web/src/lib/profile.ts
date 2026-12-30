@@ -72,6 +72,7 @@ export type ProfileRow = {
   request_policy: RequestPolicy;
   visit_counter: boolean;
   categories: string[];
+  paused: boolean;
   created_at?: string;
   updated_at?: string;
 };
@@ -240,6 +241,9 @@ export function toPublic(p: ProfileRow, view: View): PublicProfile {
   };
 }
 
+/** En qué modo cuenta un encuentro: Night si cualquiera de los dos estaba en Night. */
+export const meetMode = (mine: View, theirs: View): View => (mine === 'night' || theirs === 'night' ? 'night' : mine);
+
 /** Enlaces que se copian a la agenda de quien guarda el perfil (solo lo visible). */
 export function contactSnapshot(pub: PublicProfile) {
   const links: Record<string, string> = {};
@@ -248,6 +252,7 @@ export function contactSnapshot(pub: PublicProfile) {
     if (l.kind === 'linkedin') links.linkedin = l.value.replace(/^in\//, '');
     if (l.kind === 'email' && !links.email) links.email = l.value;
     if (l.kind === 'whatsapp') links.whatsapp = l.value;
+    if (l.kind === 'phone') links.phone = l.value;
     if (l.kind === 'web') links.web = l.value;
   }
   return {

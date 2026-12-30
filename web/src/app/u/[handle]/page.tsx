@@ -5,21 +5,23 @@ import { ProfileView } from '@/components/ProfileView';
 import { Logo } from '@/components/Logo';
 import { getMyProfile, getUserId } from '@/lib/dal';
 import { TURNSTILE_SITE_KEY } from '@/lib/env';
-import { VIEW_LABEL } from '@/lib/profile';
+import { activeView, VIEW_LABEL } from '@/lib/profile';
+import { PausedCard } from '@/components/PausedCard';
 import { resolveProfile } from '@/lib/public-profile';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { verifyTapToken } from '@/lib/tokens';
 import { PublicActions, ReportButton, type Viewer } from './PublicActions';
 
-type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string }> };
+type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string; guardar?: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const r = await resolveProfile((await params).handle);
   if (r.kind !== 'found') return { title: 'Perfil no encontrado', robots: { index: false } };
+  if (r.row.paused) return { title: 'Vayro en pausa', robots: { index: false, follow: false } };
   return {
     title: r.pub.name || `@${r.row.handle}`,
-    description: r.pub.tagline || 'Perfil TAP',
+    description: r.pub.tagline || 'Tarjeta Vayro',
     // Los perfiles no se indexan: se comparten en persona, no en buscadores.
     robots: { index: false, follow: false },
   };
@@ -42,7 +44,8 @@ export default async function PublicProfilePage({ params, searchParams }: Params
   const uid = await getUserId();
   const me = uid ? await getMyProfile() : null;
   const isOwner = me?.id === row.id;
-  const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', categories: me.categories, social: true, business: true };
+  if (row.paused && !isOwner) return <PausedCard />;
+  const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', categories: me.categories, myView: activeView(me) };
 
   let savedId: string | null = null;
   if (me && !isOwner) {
@@ -68,7 +71,11 @@ export default async function PublicProfilePage({ params, searchParams }: Params
       </div>
       {isOwner && (
         <div className="ppbar" style={{ paddingTop: 0 }}>
-          <span>Esto es lo que ve ahora quien toca tu funda: modo {VIEW_LABEL[view]}.</span>
+          {row.paused ? (
+            <span className="notice warn" style={{ width: '100%' }}>Tu Vayro está en pausa: quien toque tu funda o abra este enlace solo ve un aviso. <Link href="/panel">Reactivar</Link></span>
+          ) : (
+            <span>Esto es lo que ve ahora quien toca tu funda: modo {VIEW_LABEL[view]}.</span>
+          )}
         </div>
       )}
       <ProfileView
@@ -86,14 +93,15 @@ export default async function PublicProfilePage({ params, searchParams }: Params
               t={t}
               via={via}
               turnstileKey={TURNSTILE_SITE_KEY}
+              autoSave={sp.guardar === '1'}
             />
           )
         }
       />
       <div className="ppfoot">
-        <p>Nadie sabe que has abierto este perfil. TAP no registra quién lo ve.</p>
+        <p>Nadie sabe que has abierto esta tarjeta. Vayro no registra quién la ve.</p>
         <p style={{ marginTop: 6 }}>
-          <Link href="/">Crea tu TAP gratis</Link> · <ReportButton handle={row.handle} />
+          <Link href="/">Crea tu tarjeta Vayro gratis</Link> · <ReportButton handle={row.handle} />
         </p>
       </div>
     </main>

@@ -8,20 +8,21 @@ import { clientIp } from '@/lib/request';
 import { ipHash, verifyTapToken } from '@/lib/tokens';
 import { verifyTurnstile } from '@/lib/turnstile';
 import { localDate } from '@/lib/contacts';
-import { contactSnapshot } from '@/lib/profile';
+import { activeView, contactSnapshot, meetMode } from '@/lib/profile';
 import { resolveProfile } from '@/lib/public-profile';
 import { firstError, liteRequestSchema, saveFromProfileSchema, viewSchema } from '@/lib/validation';
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
-type Target = { id: string; request_policy: string; display_name: string };
+type Target = { id: string; request_policy: string; display_name: string; paused: boolean };
 
 async function loadTarget(handle: string): Promise<Target | null> {
-  const { data } = await createAdminClient().from('profiles').select('id, request_policy, display_name').eq('handle', handle).maybeSingle();
+  const { data } = await createAdminClient().from('profiles').select('id, request_policy, display_name, paused').eq('handle', handle).maybeSingle();
   return (data as Target | null) ?? null;
 }
 
 function policyError(t: Target, token: string): string | null {
+  if (t.paused) return 'Este Vayro está en pausa.';
   if (t.request_policy === 'nobody') return 'Esta persona no acepta solicitudes ahora mismo.';
   if (t.request_policy === 'aftertap' && !verifyTapToken(t.id, token))
     return 'Solo acepta contactos justo después de tocar su funda o escanear su QR. Vuelve a escanearlo.';
@@ -70,7 +71,7 @@ export async function sendLite(_p: ActionState, fd: FormData): Promise<ActionSta
   return { ok: true, message: `${target.display_name.split(' ')[0] || 'La otra persona'} decidirá si te guarda. No verá nada más de ti, y si no lo acepta en 30 días se borra.` };
 }
 
-/** Usuario TAP: envía su perfil (el modo que elija). */
+/** Usuario de Vayro: envía su tarjeta (el modo que elija). */
 export async function sendMine(_p: ActionState, fd: FormData): Promise<ActionState> {
   const me = await getMyProfile();
   if (!me) return { error: 'Inicia sesión para enviar tu perfil.' };
@@ -121,6 +122,7 @@ export async function saveToContacts(_p: ActionState, fd: FormData): Promise<Act
   const r = await resolveProfile(d.handle);
   if (r.kind !== 'found') return { error: 'Este perfil ya no existe.' };
   if (r.row.id === me.id) return { error: 'Es tu propio perfil.' };
+  if (r.row.paused) return { error: 'Este Vayro está en pausa.' };
 
   const snap = contactSnapshot(r.pub);
   const supabase = await createClient();
@@ -137,6 +139,8 @@ export async function saveToContacts(_p: ActionState, fd: FormData): Promise<Act
     reminder_on: d.remind_in ? localDate(me.timezone, d.remind_in) : null,
     reminder_text: d.remind_in ? `Seguimiento con ${(r.pub.name || r.row.handle).split(' ')[0]}` : '',
     source: d.via,
+    card: r.pub,
+    mode: meetMode(activeView(me), r.view),
   });
   if (error?.code === '23505') return { ok: true, message: 'Ya lo tenías en tu agenda.' };
   if (error) return { error: 'No se pudo guardar.' };
