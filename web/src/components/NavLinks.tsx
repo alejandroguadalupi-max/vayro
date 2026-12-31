@@ -8,6 +8,8 @@ const DESKTOP = [
   { href: '/panel', label: 'Panel' },
   { href: '/contactos', label: 'Contactos' },
   { href: '/calendario', label: 'Calendario' },
+  { href: '/chats', label: 'Chats' },
+  { href: '/afterdark', label: 'After Dark' },
   { href: '/liga', label: 'Liga' },
   { href: '/editor', label: 'Perfil' },
 ] as const;
@@ -17,7 +19,7 @@ const TABS = [
   { href: '/contactos', label: 'Contactos', icon: 'people' },
   { href: '/escanear', label: 'Escanear', icon: 'scan', main: true },
   { href: '/calendario', label: 'Calendario', icon: 'cal' },
-  { href: '/liga', label: 'Liga', icon: 'trophy' },
+  { href: '/chats', label: 'Chats', icon: 'chat' },
 ] as const satisfies readonly { href: string; label: string; icon: IconName; main?: boolean }[];
 
 const isOn = (path: string, href: string) => path === href || path.startsWith(href + '/');

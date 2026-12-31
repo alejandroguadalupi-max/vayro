@@ -15,7 +15,6 @@ import { PublicActions, ReportButton, type Viewer } from './PublicActions';
 import { InterestButton } from '@/components/InterestButton';
 import { Icon } from '@/components/Icon';
 import { interestWith, type InterestState } from '@/lib/interest';
-import { characterFor } from '@/lib/night';
 
 type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string; guardar?: string; intercambiar?: string }> };
 
@@ -87,7 +86,6 @@ export default async function PublicProfilePage({ params, searchParams }: Params
       )}
       <ProfileView
         pub={pub}
-        draw={isOwner ? undefined : { ownerCardId: characterFor(row.id).id, viewerCardId: me ? characterFor(me.id).id : null }}
         actions={
           isOwner ? undefined : (
             <PublicActions

@@ -8,9 +8,12 @@ import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { contactLinks, SOURCE_LABEL, type ContactRow } from '@/lib/contacts';
 import { asView, VIEW_LABEL } from '@/lib/profile';
-import { Roulette } from '@/components/Roulette';
-import { pairSeed } from '@/lib/night';
+import { Submit } from '@/components/Submit';
+import { inviteToPlay } from '../../afterdark/actions';
+import { openChat } from '../../chats/actions';
+import { MemoryForm } from '../../recuerdos/MemoryForm';
 import { ContactForm } from './ContactForm';
+import { LogoMark } from '@/components/Logo';
 import { InterestButton } from '@/components/InterestButton';
 import { interestWith } from '@/lib/interest';
 
@@ -27,7 +30,9 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const { data } = await supabase.from('contacts').select('*').eq('id', id).maybeSingle();
   if (!data) notFound();
   const c = data as ContactRow;
-  const interest = c.linked_profile_id ? await interestWith(supabase, c.linked_profile_id) : null;
+  const [interest, connected] = c.linked_profile_id
+    ? await Promise.all([interestWith(supabase, c.linked_profile_id), supabase.rpc('vy_connected_with', { p_other: c.linked_profile_id }).then((r) => r.data === true)])
+    : [null, false];
 
   return (
     <div className="wrap page" style={{ maxWidth: 760 }}>
@@ -56,10 +61,24 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         </p>
       )}
 
-      {(asView(c.mode) === 'night' || c.card?.view === 'night') && (
-        <div style={{ marginTop: 16 }}>
-          <Roulette seed={pairSeed(me.display_name || me.handle, c.name)} title={nuevo ? '¡Os habéis guardado! Ruleta para los dos' : 'Ruleta para los dos'} />
-        </div>
+      {c.linked_profile_id && (
+        <section className="tonight">
+          <p className="sec-t" style={{ marginTop: 0 }}>Esta noche con {c.name.split(' ')[0]}</p>
+          {connected ? (
+            <>
+              <div className="tonight-acts">
+                <form action={inviteToPlay}><input type="hidden" name="other" value={c.linked_profile_id} /><Submit className="btn tonight-ad" pendingText="Invitando…"><Icon name="cards" />Jugar AFTER DARK</Submit></form>
+                <form action={openChat}><input type="hidden" name="other" value={c.linked_profile_id} /><Submit className="btn sec" pendingText="…"><Icon name="chat" />Chat de la noche</Submit></form>
+              </div>
+              <details className="tonight-mem">
+                <summary>Guardar un recuerdo juntos</summary>
+                <MemoryForm partnerId={c.linked_profile_id} partnerName={c.name.split(' ')[0]} />
+              </details>
+            </>
+          ) : (
+            <p className="small mute">Cuando {c.name.split(' ')[0]} acepte tu tarjeta y estéis los dos en la agenda del otro, podréis jugar a AFTER DARK, chatear esta noche y guardar recuerdos.</p>
+          )}
+        </section>
       )}
 
       {c.card && (
@@ -77,7 +96,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       <div style={{ marginTop: 16 }}>
         {c.links?.tap && (
           <Link className="lnk" href={`/@${c.links.tap}`}>
-            <span className="ic"><span className="logo" style={{ fontSize: 11 }}>v<i /></span></span>
+            <span className="ic"><LogoMark size={6} /></span>
             <span className="t"><b>Su tarjeta Vayro en vivo</b><span>Siempre actualizada · @{c.links.tap}</span></span>
             <Icon name="chev" />
           </Link>

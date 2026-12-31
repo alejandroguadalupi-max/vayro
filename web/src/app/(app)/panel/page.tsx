@@ -57,8 +57,8 @@ export default async function PanelPage() {
       <div className="quick">
         <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
         <Link href="/editor"><Icon name="user" /><span>Editar</span></Link>
+        <Link href="/afterdark"><Icon name="cards" /><span>After Dark</span></Link>
         <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
-        <Link href="/liga"><Icon name="trophy" /><span>Liga</span></Link>
       </div>
 
       <div className="dgrid">
@@ -89,10 +89,8 @@ export default async function PanelPage() {
             </div>
           )}
 
-          <p className="sec-t">Seguimientos</p>
-          {rems.length === 0 ? (
-            <div className="empty"><h3>Nada pendiente</h3><p>Al guardar a alguien puedes pedir que te lo recordemos.</p></div>
-          ) : (
+          {rems.length > 0 && <p className="sec-t">Recordatorios</p>}
+          {rems.length === 0 ? null : (
             <div className="list">
               {rems.map((c) => {
                 const n = dayDiff(c.reminder_on!, today);
@@ -100,7 +98,7 @@ export default async function PanelPage() {
                   <div className="li" key={c.id}>
                     <Avatar name={c.name} />
                     <Link className="t" href={`/contactos/${c.id}`} style={{ textDecoration: 'none' }}>
-                      <b>{c.reminder_text || `Seguimiento con ${c.name}`}</b>
+                      <b>{c.reminder_text || `Escribir a ${c.name}`}</b>
                       <span>{c.name} · {c.event || c.place || c.category}</span>
                     </Link>
                     <span className={`tag ${n < 0 ? 'bad' : n === 0 ? 'warn' : ''}`}>{n < 0 ? `Vencido ${relativeDay(c.reminder_on!, today)}` : relativeDay(c.reminder_on!, today)}</span>
@@ -120,7 +118,7 @@ export default async function PanelPage() {
             <h3>Esta semana</h3>
             <div className="grid3" style={{ marginTop: 14, gap: 10, gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
               <div><div className="kpi">{newCount.count ?? 0}</div><p className="small mute">personas nuevas</p></div>
-              <div><div className="kpi">{rems.length}</div><p className="small mute">seguimientos</p></div>
+              <div><div className="kpi">{rems.length}</div><p className="small mute">recordatorios</p></div>
               <div><div className="kpi">{me.visit_counter ? visitTotal : '—'}</div><p className="small mute">{me.visit_counter ? 'visitas al perfil' : 'contador apagado'}</p></div>
             </div>
             <p className="small mute" style={{ marginTop: 12 }}>Las visitas son un total anónimo. Vayro no guarda quién te ha visto.</p>

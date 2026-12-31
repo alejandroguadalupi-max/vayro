@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // Volver a una página visitada hace menos de 60 s es instantáneo (las acciones la invalidan igualmente).
     staleTimes: { dynamic: 60, static: 300 },
+    // Fotos del chat y de los recuerdos (se reducen en el móvil antes de subirlas).
+    serverActions: { bodySizeLimit: '5mb' },
   },
   async rewrites() {
     return [

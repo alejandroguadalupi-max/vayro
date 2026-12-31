@@ -1,7 +1,6 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { localDate } from '@/lib/contacts';
-import { characterFor } from '@/lib/night';
 import { notify } from '@/lib/notify';
 import { contactSnapshot, toPublic, type ProfileRow, type View } from '@/lib/profile';
 
@@ -13,11 +12,9 @@ export function defaultCategory(categories: string[], view: View): string {
   return categories[0] ?? 'Social';
 }
 
-export const TWIN_TAG = 'Mismo personaje';
-
 /**
  * Cierra un intercambio: mi tarjeta (en el modo dado) entra en la agenda de la otra persona y le llega un aviso.
- * Solo se comparte lo que ese modo hace público. Si sois el mismo personaje, se celebra en los dos lados.
+ * Solo se comparte lo que ese modo hace público.
  */
 export async function connectBack(me: ProfileRow, otherId: string, view: View): Promise<void> {
   const admin = createAdminClient();
@@ -26,7 +23,6 @@ export async function connectBack(me: ProfileRow, otherId: string, view: View): 
   const pub = toPublic(me, view);
   const snap = contactSnapshot(pub);
   const tz = (other.timezone as string) || 'Europe/Madrid';
-  const twin = characterFor(me.id).id === characterFor(otherId).id;
   const { error } = await admin.from('contacts').insert({
     owner_id: other.id,
     linked_profile_id: me.id,
@@ -38,22 +34,10 @@ export async function connectBack(me: ProfileRow, otherId: string, view: View): 
     source: 'exchange',
     card: pub,
     mode: view,
-    tags: twin ? [TWIN_TAG] : [],
   });
   // 23505: ya me tenía guardado. El aviso sale igual: el intercambio se ha cerrado.
   if (error && error.code !== '23505') return;
   const name = (me.display_name || me.handle).split(' ')[0];
-  await notify({ profileId: other.id, kind: 'accepted', title: `Ya estás conectado con ${name}`, body: 'Tenéis el perfil del otro en la agenda.', href: '/contactos' });
+  await notify({ profileId: other.id, kind: 'accepted', title: `Ya estás conectado con ${name}`, body: 'Ya podéis chatear esta noche y jugar a AFTER DARK.', href: '/contactos' });
 
-  if (twin) {
-    const c = characterFor(me.id);
-    // Mi copia de su contacto también lleva la marca.
-    const { data: mine } = await admin.from('contacts').select('id, tags').eq('owner_id', me.id).eq('linked_profile_id', otherId).maybeSingle();
-    if (mine && !(mine.tags as string[]).includes(TWIN_TAG)) await admin.from('contacts').update({ tags: [...(mine.tags as string[]), TWIN_TAG] }).eq('id', mine.id);
-    const body = `Los dos sois ${c.glyph} ${c.name}. Pasa muy pocas veces: queda marcado en vuestra agenda.`;
-    await notify([
-      { profileId: me.id, kind: 'achievement', title: '¡Habéis coincidido de personaje!', body, href: mine ? `/contactos/${mine.id}` : '/contactos' },
-      { profileId: other.id, kind: 'achievement', title: '¡Habéis coincidido de personaje!', body, href: '/contactos' },
-    ]);
-  }
 }

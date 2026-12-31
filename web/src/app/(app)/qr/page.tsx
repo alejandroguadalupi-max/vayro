@@ -8,8 +8,7 @@ import { requireProfile } from '@/lib/dal';
 import { SITE_HOST, SITE_URL } from '@/lib/env';
 import { activeView, taglineFor, VIEW_LABEL } from '@/lib/profile';
 import { CardTools } from './CardTools';
-import { CardFace } from '@/components/NightDraw';
-import { characterFor, TRIBE_LABEL } from '@/lib/night';
+import { LogoMark } from '@/components/Logo';
 
 export const metadata: Metadata = { title: 'Mi tarjeta' };
 
@@ -32,7 +31,7 @@ export default async function MyCardPage() {
       <TiltCard className={`pass big ${view}`} label={`Tu tarjeta en modo ${VIEW_LABEL[view]}`}>
         <span className="pass-shine" aria-hidden />
         <header className="pass-top">
-          <span className="logo" style={{ fontSize: 20, color: 'inherit' }}>vayro<i /></span>
+          <LogoMark size={16} />
           <span className="pass-mode"><Icon name={view === 'night' ? 'moon' : 'brief'} />{VIEW_LABEL[view]}</span>
         </header>
         <div className="pass-id">
@@ -53,20 +52,6 @@ export default async function MyCardPage() {
       </TiltCard>
       {me.paused && <p className="notice warn" style={{ marginTop: 16 }}>Tu Vayro está en pausa: quien escanee esto solo verá un aviso. <Link href="/panel">Reactivar</Link></p>}
       <p className="small mute passnote">Que te la escaneen con la cámara o con Vayro. Abre siempre el modo que tengas activo.</p>
-      {(() => {
-        const c = characterFor(me.id);
-        return (
-          <section className="mychar" aria-label="Tu personaje Vayro">
-            <CardFace c={c} label="" />
-            <div>
-              <span className="mychar-k">Tu personaje Vayro</span>
-              <h2>{c.glyph} {c.name}</h2>
-              <p className="mute small">«{c.vibe}» · Tribu {TRIBE_LABEL[c.tribe]}</p>
-              <p className="small" style={{ marginTop: 8 }}>Es tuyo para siempre. Quien abra tu tarjeta en Night descubre el suyo: si sois el mismo personaje, pasa algo especial.</p>
-            </div>
-          </section>
-        );
-      })()}
       <CardTools />
     </div>
   );

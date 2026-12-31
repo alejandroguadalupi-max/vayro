@@ -3,7 +3,7 @@ import { asView, type PublicLink, type PublicProfile, type View } from './profil
 
 export const STATUSES = ['nuevo', 'hablando', 'seguimiento', 'hecho'] as const;
 export type ContactStatus = (typeof STATUSES)[number];
-export const STATUS_LABEL: Record<ContactStatus, string> = { nuevo: 'Nuevo', hablando: 'Hablando', seguimiento: 'Seguimiento', hecho: 'Hecho' };
+export const STATUS_LABEL: Record<ContactStatus, string> = { nuevo: 'Nuevo', hablando: 'Hablando', seguimiento: 'Pendiente', hecho: 'Hecho' };
 
 export type ContactLinks = { instagram?: string; linkedin?: string; email?: string; whatsapp?: string; phone?: string; web?: string; tap?: string };
 

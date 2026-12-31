@@ -170,7 +170,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                         <Link className="li" key={c.id} href={`/contactos/${c.id}`} style={{ textDecoration: 'none' }}>
                           <Avatar name={c.name} />
                           <span className="t"><b>{c.name}</b><span>{[c.category, c.event || c.place, relativeDay(c.met_on, today)].filter(Boolean).join(' · ')}</span></span>
-                          {due && <span className="tag warn" title="Seguimiento pendiente"><Icon name="bell" size={14} /></span>}
+                          {due && <span className="tag warn" title="Recordatorio pendiente"><Icon name="bell" size={14} /></span>}
                           <span className={`tag ${st === 'seguimiento' ? 'warn' : st === 'hecho' ? 'ok' : st === 'hablando' ? 'acc' : ''}`}>{STATUS_LABEL[st]}</span>
                         </Link>
                       );

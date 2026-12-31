@@ -55,7 +55,7 @@ export function ContactForm({ id, initial, categories, timezone }: { id: string;
         <ChipInput id="tags" items={d.tags} onChange={(v) => set('tags', v)} placeholder="Añadir etiqueta" max={20} maxLen={30} />
       </div>
 
-      <p className="sec-t">Recordatorio</p>
+      <p className="sec-t">Recordarme escribirle</p>
       <div className="card flat" style={{ padding: 14 }}>
         {d.reminder_on ? (
           <>
@@ -75,7 +75,7 @@ export function ContactForm({ id, initial, categories, timezone }: { id: string;
         ) : (
           <div className="chips">
             {([['Mañana', 1], ['En 3 días', 3], ['En 1 semana', 7], ['En 1 mes', 30]] as const).map(([n, days]) => (
-              <button key={n} type="button" className="chip" onClick={() => setD((x) => ({ ...x, reminder_on: localDate(timezone, days), reminder_text: x.reminder_text || `Seguimiento con ${x.name.split(' ')[0]}`, reminder_done: false }))}>{n}</button>
+              <button key={n} type="button" className="chip" onClick={() => setD((x) => ({ ...x, reminder_on: localDate(timezone, days), reminder_text: x.reminder_text || `Escribir a ${x.name.split(' ')[0]}`, reminder_done: false }))}>{n}</button>
             ))}
           </div>
         )}

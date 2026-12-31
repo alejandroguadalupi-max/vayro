@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Submit } from '@/components/Submit';
 import { PauseToggle } from '@/components/PauseToggle';
@@ -19,14 +20,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const me = await requireProfile('/ajustes');
   const [email, hasPassword] = await Promise.all([getUserEmail(), getHasPassword()]);
   const supabase = await createClient();
-  const { data: blks } = await supabase.from('blocks').select('id,label,created_at').order('created_at', { ascending: false });
+  const [{ data: blks }, { data: adm }] = await Promise.all([
+    supabase.from('blocks').select('id,label,created_at').order('created_at', { ascending: false }),
+    supabase.from('admins').select('profile_id').eq('profile_id', me.id).maybeSingle(),
+  ]);
   const blocks = (blks ?? []) as Block[];
 
   return (
     <div className="wrap page">
       <div className="ph">
         <div><h1>Ajustes</h1><p>Cuenta, privacidad y tus datos.</p></div>
-        <form action={signOut}><Submit className="btn sec" pendingText="Saliendo…">Cerrar sesión</Submit></form>
+        <div className="row">
+          {adm && <Link className="btn ghost" href="/admin">Administración</Link>}
+          <form action={signOut}><Submit className="btn sec" pendingText="Saliendo…">Cerrar sesión</Submit></form>
+        </div>
       </div>
       {reset && <p className="notice" style={{ marginBottom: 16 }}>Has entrado con un código. Crea tu contraseña nueva en «Contraseña».</p>}
       <div className="grid2" style={{ alignItems: 'start' }}>

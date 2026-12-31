@@ -4,11 +4,9 @@ import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { SEND_EVENT } from '@/components/GameCard';
 import { Icon } from '@/components/Icon';
-import { Roulette } from '@/components/Roulette';
 import { Sheet } from '@/components/Sheet';
 import { Submit } from '@/components/Submit';
 import { Turnstile } from '@/components/Turnstile';
-import { pairSeed } from '@/lib/night';
 import { VIEW_LABEL, type View } from '@/lib/profile';
 import { exchangeCards, reportProfile, sendLite, type ActionState, type ExchangeState } from './actions';
 
@@ -94,7 +92,6 @@ function Exchange({ p, viewer }: { p: Props; viewer: Extract<Viewer, { kind: 'me
         {s.contactId && (
           <Link className="btn sec wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Añadir dónde os conocisteis'}<Icon name="chev" /></Link>
         )}
-        {!s.already && p.view === 'night' && <Roulette seed={pairSeed(p.firstName, viewer.name)} compact />}
       </div>
     );
   }
