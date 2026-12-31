@@ -5,7 +5,7 @@ import { createProfile, type OnboardingState } from './actions';
 import { Submit } from '@/components/Submit';
 import { handleProblem, normalizeHandle } from '@/lib/handle';
 
-export function OnboardingForm({ siteHost, suggested }: { siteHost: string; suggested: string }) {
+export function OnboardingForm({ siteHost, suggested, hasPassword }: { siteHost: string; suggested: string; hasPassword: boolean }) {
   const [state, action] = useActionState<OnboardingState, FormData>(createProfile, {});
   const v = state.values ?? {};
   const [handle, setHandle] = useState(v.handle ?? suggested);
@@ -53,7 +53,7 @@ export function OnboardingForm({ siteHost, suggested }: { siteHost: string; sugg
       </label>
       <label className="row small" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <input type="checkbox" name="show_phone" defaultChecked={v.show_phone !== undefined ? v.show_phone === 'on' : true} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-        <span>Que quien toque mi funda pueda guardar mi número con «Guardar contacto». Luego puedes elegir en qué modo se ve.</span>
+        <span>Que quien intercambie tarjetas conmigo vea mi número. Luego puedes elegir en qué modo se ve.</span>
       </label>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>¿Cómo te presentas por defecto?</legend>
@@ -64,6 +64,13 @@ export function OnboardingForm({ siteHost, suggested }: { siteHost: string; sugg
           </label>
         ))}
       </fieldset>
+      {!hasPassword && (
+        <label className="f">
+          <span>Elige una contraseña</span>
+          <input className={`in ${err('password') ? 'err' : ''}`} type="password" name="password" autoComplete="new-password" minLength={8} maxLength={72} required />
+          <p className={err('password') ? 'errmsg' : 'hint'}>{err('password') ?? 'Mínimo 8 caracteres. Con ella entrarás sin esperar códigos.'}</p>
+        </label>
+      )}
       {state.error && !state.field && <p className="formerr" role="alert">{state.error}</p>}
       <Submit className="btn acc wide" pendingText="Creando tu perfil…" disabled={!!problem}>Crear mi perfil</Submit>
     </form>

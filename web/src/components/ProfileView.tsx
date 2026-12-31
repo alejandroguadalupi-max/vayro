@@ -43,7 +43,7 @@ const Chips = ({ items, style }: { items: string[]; style?: React.CSSProperties 
  * Perfil público. Recibe ya filtrado (PublicProfile): no puede mostrar nada oculto.
  * `actions` es la zona de botones (guardar, enviar el mío), distinta en cada contexto.
  */
-export function ProfileView({ pub, actions, preview, below, draw }: { pub: PublicProfile; actions?: ReactNode; preview?: boolean; below?: ReactNode; draw?: { viewerHandle: string | null } }) {
+export function ProfileView({ pub, actions, preview, below, draw }: { pub: PublicProfile; actions?: ReactNode; preview?: boolean; below?: ReactNode; draw?: { ownerCardId: string; viewerCardId: string | null } }) {
   const theme = pub.view;
   const empty = !pub.game.length && !pub.social.length && !pub.about && !pub.icebreakers.length && !pub.seeking && !pub.pro && !pub.projects.length && !pub.opps && !pub.contact.length;
   return (
@@ -63,7 +63,7 @@ export function ProfileView({ pub, actions, preview, below, draw }: { pub: Publi
         {pub.meta && <p className="meta">{pub.meta}</p>}
         {actions}
 
-        {draw && pub.view === 'night' && <NightDraw ownerHandle={pub.handle} ownerName={pub.name || pub.handle} viewerHandle={draw.viewerHandle} preview={preview} />}
+        {draw && pub.view === 'night' && <NightDraw ownerCardId={draw.ownerCardId} viewerCardId={draw.viewerCardId} ownerName={pub.name || pub.handle} preview={preview} />}
         {pub.game.length > 0 && <GameCard game={pub.game} name={pub.name} preview={preview} />}
 
         {pub.social.length > 0 && <Block title="Redes">{pub.social.map((l) => <LinkRow key={l.kind} l={l} preview={preview} />)}</Block>}

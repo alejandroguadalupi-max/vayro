@@ -3,16 +3,12 @@ import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { ModeSwitch } from '@/components/ModeSwitch';
-import { QR } from '@/components/QR';
 import { Submit } from '@/components/Submit';
 import { PauseToggle } from '@/components/PauseToggle';
-import { requireProfile } from '@/lib/dal';
+import { getHasPassword, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
-import { SITE_URL } from '@/lib/env';
 import { dayDiff, localDate, relativeDay, STATUS_LABEL, type ContactRow } from '@/lib/contacts';
 import { activeView, asView, VIEW_LABEL } from '@/lib/profile';
-import { NightKit } from '@/components/NightKit';
-import { nightCard, nightKey } from '@/lib/night';
 import { acceptRequest, blockRequest, ignoreRequest, reminderDone } from '../actions';
 
 export const metadata: Metadata = { title: 'Panel' };
@@ -30,22 +26,18 @@ export default async function PanelPage() {
     return d.toISOString().slice(0, 10);
   })();
 
-  const [reqs, reminders, recent, newCount, visits, devices] = await Promise.all([
+  const [reqs, reminders, recent, newCount, visits] = await Promise.all([
     supabase.from('exchange_requests').select('id,kind,view,name,instagram,phone,message,via,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(20),
     supabase.from('contacts').select('*').not('reminder_on', 'is', null).eq('reminder_done', false).order('reminder_on').limit(6),
     supabase.from('contacts').select('*').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(5),
     supabase.from('contacts').select('id', { count: 'exact', head: true }).gte('met_on', weekAgo),
     supabase.from('profile_visits').select('count').eq('week_start', weekStart),
-    supabase.from('devices').select('code,status').eq('status', 'active').limit(1),
   ]);
   const requests = (reqs.data ?? []) as Req[];
   const rems = (reminders.data ?? []) as ContactRow[];
   const recents = (recent.data ?? []) as ContactRow[];
   const visitTotal = (visits.data ?? []).reduce((a, r) => a + (r.count as number), 0);
-  const device = devices.data?.[0];
-  const profileUrl = `${SITE_URL}/@${me.handle}`;
   const view = activeView(me);
-  const nk = nightKey();
 
   return (
     <div className="wrap page">
@@ -55,6 +47,12 @@ export default async function PanelPage() {
           <p>{new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: me.timezone })}</p>
         </div>
       </div>
+
+      {!(await getHasPassword()) && (
+        <Link className="notice pwnotice" href="/ajustes#contrasena">
+          <Icon name="lock" /> <span><b>Crea una contraseña</b> para entrar con email y contraseña, sin esperar el código.</span> <Icon name="chev" />
+        </Link>
+      )}
 
       <div className="quick">
         <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
@@ -66,9 +64,6 @@ export default async function PanelPage() {
       <div className="dgrid">
         <div className="stack">
           {me.paused ? <PauseToggle paused /> : <ModeSwitch view={view} />}
-          {!me.paused && view === 'night' && (
-            <NightKit handle={me.handle} cardId={nightCard(me.handle, nk).id} nightKey={nk} hasGame={(me.game ?? []).some((g) => g.pick !== null)} />
-          )}
 
           <p className="sec-t">Te han enviado su tarjeta · {requests.length}</p>
           {requests.length === 0 ? (
@@ -121,19 +116,6 @@ export default async function PanelPage() {
         </div>
 
         <div className="stack">
-          <Link className="card tcard" href="/qr">
-            <span className="tcard-qr"><QR value={`${SITE_URL}/q/${me.handle}`} label="Código QR de tu tarjeta" /></span>
-            <span className="t">
-              <b>Mi tarjeta</b>
-              <span>{profileUrl.replace(/^https?:\/\//, '')}</span>
-              <span className="small" style={{ marginTop: 6 }}>
-                {device ? <>Funda activa · /c/{device.code}</> : <>Sin funda activada: el QR funciona igual</>}
-              </span>
-            </span>
-            <Icon name="chev" />
-          </Link>
-          {!device && <Link className="btn ghost sm" href="/ajustes#fundas" style={{ marginTop: 4 }}>Activar una funda <Icon name="chev" /></Link>}
-
           <div className="card">
             <h3>Esta semana</h3>
             <div className="grid3" style={{ marginTop: 14, gap: 10, gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>

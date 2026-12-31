@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Submit } from '@/components/Submit';
 import { handleProblem, normalizeHandle } from '@/lib/handle';
-import { changeHandle, claimDevice, deleteAccount, savePrivacy, type State } from './actions';
+import { changeHandle, deleteAccount, savePrivacy, setPassword, type State } from './actions';
 
 const Msg = ({ s }: { s: State }) => (s.error ? <p className="formerr" role="alert">{s.error}</p> : s.ok ? <p className="formok" role="status">{s.ok}</p> : null);
 
@@ -53,17 +53,14 @@ export function PrivacyForm({ policy, counter }: { policy: string; counter: bool
   );
 }
 
-export function ClaimForm({ code }: { code: string }) {
-  const [s, action] = useActionState<State, FormData>(claimDevice, {});
+export function PasswordForm({ has }: { has: boolean }) {
+  const [s, action] = useActionState<State, FormData>(setPassword, {});
   return (
-    <form action={action}>
-      <div className="grid2" style={{ gap: 10 }}>
-        <input className="in" name="code" defaultValue={code} maxLength={6} placeholder="Código de la funda" aria-label="Código de la funda" autoCapitalize="characters" required />
-        <input className="in" name="activation" maxLength={6} placeholder="Código de activación" aria-label="Código de activación" autoCapitalize="characters" autoComplete="off" required />
-      </div>
-      <p className="hint">Los dos códigos vienen en la tarjeta de la caja.</p>
+    <form action={action} className="stack">
+      <label className="f"><span>{has ? 'Nueva contraseña' : 'Contraseña'}</span><input className="in" type="password" name="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+      <label className="f"><span>Repítela</span><input className="in" type="password" name="password2" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
       <Msg s={s} />
-      <div style={{ marginTop: 10 }}><Submit className="btn sm" pendingText="Activando…">Activar funda</Submit></div>
+      <Submit className="btn sec" pendingText="Guardando…">{has ? 'Cambiar contraseña' : 'Crear contraseña'}</Submit>
     </form>
   );
 }

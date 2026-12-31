@@ -4,17 +4,22 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRow } from '@/lib/profile';
 
-/** Usuario de la sesión, verificado (firma del JWT). null si no hay sesión. */
-export const getUserId = cache(async (): Promise<string | null> => {
+/** Claims del JWT de la sesión (verificados). Una sola comprobación por petición, la usen quienes la usen. */
+const getClaims = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  return (data?.claims?.sub as string | undefined) ?? null;
+  return data?.claims ?? null;
 });
 
-export const getUserEmail = cache(async (): Promise<string | null> => {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  return (data?.claims?.email as string | undefined) ?? null;
+/** Usuario de la sesión, verificado (firma del JWT). null si no hay sesión. */
+export const getUserId = cache(async (): Promise<string | null> => ((await getClaims())?.sub as string | undefined) ?? null);
+
+export const getUserEmail = cache(async (): Promise<string | null> => ((await getClaims())?.email as string | undefined) ?? null);
+
+/** Si la cuenta ya tiene contraseña (la marcamos al crearla, porque Supabase no lo expone). */
+export const getHasPassword = cache(async (): Promise<boolean> => {
+  const meta = (await getClaims())?.user_metadata as { has_password?: boolean } | undefined;
+  return meta?.has_password === true;
 });
 
 export async function requireUserId(next?: string): Promise<string> {

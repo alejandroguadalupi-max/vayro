@@ -10,13 +10,12 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['192.168.178.47'],
   turbopack: { root: fileURLToPath(new URL('.', import.meta.url)) },
   experimental: {
-    // Volver a una página visitada hace menos de 30 s es instantáneo (las acciones la invalidan igualmente).
-    staleTimes: { dynamic: 30 },
+    // Volver a una página visitada hace menos de 60 s es instantáneo (las acciones la invalidan igualmente).
+    staleTimes: { dynamic: 60, static: 300 },
   },
   async rewrites() {
     return [
       { source: '/@:handle', destination: '/u/:handle' },
-      { source: '/@:handle/vcard', destination: '/u/:handle/vcard' },
     ];
   },
   async redirects() {

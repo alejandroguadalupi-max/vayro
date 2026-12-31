@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { duoDare, matchCards, nightCard, nightKey, type NightCard } from '@/lib/night';
+import { cardById, characterFor, duoDare, matchCards, RARITY_LABEL, TRIBE_LABEL, type NightCard } from '@/lib/night';
 import { SEND_EVENT } from './GameCard';
 import { Icon } from './Icon';
 
 const VID = 'vayro-vid';
 
-/** Id anónimo del navegador: así quien no tiene cuenta también tiene su carta, la misma toda la noche. */
+/** Id anónimo del navegador: quien no tiene cuenta también tiene su personaje, siempre el mismo en este móvil. */
 function visitorId(): string {
   try {
     let v = localStorage.getItem(VID);
@@ -21,65 +21,68 @@ function visitorId(): string {
   }
 }
 
-export function CardFace({ c, label, back, small }: { c?: NightCard; label: string; back?: boolean; small?: boolean }) {
+export function CardFace({ c, label, back, small }: { c?: NightCard | null; label: string; back?: boolean; small?: boolean }) {
   return (
-    <div className={`ncard ${back ? '' : 'up'} ${small ? 'sm' : ''} ${c ? `el-${c.el}` : ''}`}>
+    <div className={`ncard ${back ? '' : 'up'} ${small ? 'sm' : ''} ${c ? `el-${c.tribe} r-${c.rarity}` : ''}`}>
       <div className="ncard-in">
         <div className="ncard-back" aria-hidden><span>vayro</span></div>
         <div className="ncard-front">
           {c && (
             <>
+              <span className="ncard-r">{RARITY_LABEL[c.rarity]}</span>
               <span className="ncard-g">{c.glyph}</span>
               <b>{c.name}</b>
+              <span className="ncard-t">{TRIBE_LABEL[c.tribe]}</span>
             </>
           )}
         </div>
       </div>
-      <span className="ncard-l">{label}</span>
+      {label && <span className="ncard-l">{label}</span>}
     </div>
   );
 }
 
 /**
- * «Carta de la noche» en el perfil público de Night. Quien lo abre roba su carta y la compara
- * con la del dueño: gemelas, mismo elemento o combinación, y siempre un reto para los dos.
+ * Personajes en el perfil público de Night: se ve el del dueño y quien lo abre descubre el suyo.
+ * Mismo personaje = algo muy raro (y se celebra); misma tribu = afines; si no, combinación.
  */
-export function NightDraw({ ownerHandle, ownerName, viewerHandle, preview }: { ownerHandle: string; ownerName: string; viewerHandle: string | null; preview?: boolean }) {
-  const [drawn, setDrawn] = useState<null | { mine: NightCard; theirs: NightCard; key: string }>(null);
+export function NightDraw({ ownerCardId, viewerCardId, ownerName, preview }: { ownerCardId: string; viewerCardId: string | null; ownerName: string; preview?: boolean }) {
+  const theirs = cardById(ownerCardId);
+  const [mine, setMine] = useState<NightCard | null>(null);
   const who = ownerName.split(' ')[0] || 'su';
+  if (!theirs) return null;
 
-  const draw = () => {
-    const key = nightKey();
+  const reveal = () => {
     navigator.vibrate?.([10, 60, 20]);
-    setDrawn({ mine: nightCard(viewerHandle ?? `v:${visitorId()}`, key), theirs: nightCard(ownerHandle, key), key });
+    setMine((viewerCardId && cardById(viewerCardId)) || characterFor(`v:${visitorId()}`));
   };
 
-  const m = drawn && matchCards(drawn.mine, drawn.theirs);
+  const m = mine && matchCards(mine, theirs);
   const send = () => {
-    if (!drawn || !m) return;
-    const msg = `Mi carta: ${drawn.mine.glyph} ${drawn.mine.name}. La tuya: ${drawn.theirs.glyph} ${drawn.theirs.name}. ${m.kind === 'twin' ? '¡Gemelas! Esto es una señal.' : m.kind === 'kin' ? 'Mismo elemento 👀' : 'Nos toca reto.'}`;
+    if (!mine || !m) return;
+    const msg = `Soy ${mine.glyph} ${mine.name} y tú ${theirs.glyph} ${theirs.name}. ${m.kind === 'twin' ? '¡El mismo personaje! Esto es una señal.' : m.kind === 'kin' ? 'Misma tribu 👀' : 'Nos toca reto.'}`;
     window.dispatchEvent(new CustomEvent(SEND_EVENT, { detail: { message: msg.slice(0, 140) } }));
   };
 
   return (
-    <div className="ndraw">
-      <div className="ndraw-k"><Icon name="spark" /> Carta de la noche</div>
-      <p className="ndraw-sub">{drawn ? m!.title : `Cada noche, cada persona tiene una carta. Roba la tuya y descubre si encaja con la de ${who}.`}</p>
+    <div className={`ndraw ${m?.kind === 'twin' ? 'twin' : ''}`}>
+      <div className="ndraw-k"><Icon name="spark" /> Personajes Vayro</div>
+      <p className="ndraw-sub">{m ? m.title : `${who} es ${theirs.name}. «${theirs.vibe}» Descubre qué personaje eres tú y si encajáis.`}</p>
       <div className="ndraw-cards">
-        <CardFace c={drawn?.mine} back={!drawn} label="Tu carta" />
+        <CardFace c={mine} back={!mine} label="Tú" />
         <span className={`ndraw-x ${m ? m.kind : ''}`} aria-hidden>{m?.kind === 'twin' ? '=' : m?.kind === 'kin' ? '≈' : '+'}</span>
-        <CardFace c={drawn?.theirs} back={!drawn} label={`La de ${who}`} />
+        <CardFace c={theirs} label={who} />
       </div>
-      {!drawn ? (
-        <button type="button" className="btn acc wide" onClick={draw}><Icon name="spark" />Robar mi carta</button>
+      {!mine ? (
+        <button type="button" className="btn acc wide" onClick={reveal}><Icon name="spark" />Descubrir mi personaje</button>
       ) : (
-        <div className="ndraw-res" key={drawn.key}>
+        <div className="ndraw-res">
           <p>{m!.text}</p>
           <div className="ndraw-dare">
             <span>Reto para los dos</span>
-            <b>{duoDare(drawn.mine, drawn.theirs, drawn.key)}</b>
+            <b>{duoDare(mine, theirs)}</b>
           </div>
-          {!preview && <button type="button" className="btn acc wide" onClick={send}><Icon name="send" />Enseñarle mi carta</button>}
+          {!preview && <button type="button" className="btn acc wide" onClick={send}><Icon name="send" />Intercambiar tarjetas</button>}
         </div>
       )}
     </div>

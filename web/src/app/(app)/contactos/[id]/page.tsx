@@ -75,11 +75,6 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       )}
 
       <div style={{ marginTop: 16 }}>
-        <a className="lnk" href={`/contactos/${c.id}/vcard`}>
-          <span className="ic"><Icon name="dl" /></span>
-          <span className="t"><b>Guardar en los contactos del móvil</b><span>Con su teléfono y redes</span></span>
-          <Icon name="chev" />
-        </a>
         {c.links?.tap && (
           <Link className="lnk" href={`/@${c.links.tap}`}>
             <span className="ic"><span className="logo" style={{ fontSize: 11 }}>v<i /></span></span>

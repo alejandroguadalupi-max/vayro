@@ -1,4 +1,4 @@
-// Juegos de Night: la carta de la noche, los retos y la ruleta para dos.
+// Juegos de Night: el personaje de cada uno y la ruleta para dos.
 // Todo es determinista (sin base de datos): dos personas que hacen la misma cuenta ven lo mismo.
 
 /** Hash FNV-1a de 32 bits: estable entre servidor y navegador. */
@@ -15,56 +15,64 @@ export function hash(s: string): number {
 export const normName = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** La noche dura hasta las 6:00: a las 2 de la madrugada sigue siendo «la noche de ayer». */
-export function nightKey(at = new Date(), timeZone = 'Europe/Madrid'): string {
-  const d = new Date(at.getTime() - 6 * 3600_000);
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-}
+export type Tribe = 'fiesta' | 'calma' | 'caos' | 'corazon';
+export type Rarity = 'comun' | 'rara' | 'legendaria';
+export type NightCard = { id: string; glyph: string; name: string; tribe: Tribe; rarity: Rarity; vibe: string };
 
-export type Element = 'fuego' | 'agua' | 'aire' | 'tierra';
-export type NightCard = { id: string; glyph: string; name: string; el: Element; vibe: string };
-
-/** 12 cartas en 4 elementos. Misma carta = gemelas; mismo elemento = afines. */
+/**
+ * Los personajes de la noche. Cada persona tiene el suyo para siempre (sale de su cuenta),
+ * así que pasa a ser parte de su identidad: «yo soy El Fantasma, ¿y tú?».
+ */
 export const DECK: NightCard[] = [
-  { id: 'sol', glyph: '☀', name: 'El Sol', el: 'fuego', vibe: 'Energía pura: siempre la primera en la pista.' },
-  { id: 'rayo', glyph: 'ϟ', name: 'El Rayo', el: 'fuego', vibe: 'Impulsiva. Dice que sí antes de saber a qué.' },
-  { id: 'corazon', glyph: '♥', name: 'El Corazón', el: 'fuego', vibe: 'Intensa. Si le gustas, lo vas a notar.' },
-  { id: 'luna', glyph: '☾', name: 'La Luna', el: 'agua', vibe: 'Misteriosa. De conversaciones hasta que cierran.' },
-  { id: 'ola', glyph: '≈', name: 'La Ola', el: 'agua', vibe: 'Va donde la lleve la noche.' },
-  { id: 'perla', glyph: '◉', name: 'La Perla', el: 'agua', vibe: 'Tranquila por fuera, sorprendente por dentro.' },
-  { id: 'estrella', glyph: '✦', name: 'La Estrella', el: 'aire', vibe: 'Brilla sin intentarlo. Todo el mundo la mira.' },
-  { id: 'cometa', glyph: '☄', name: 'El Cometa', el: 'aire', vibe: 'Aparece, lo lía todo y desaparece.' },
-  { id: 'nota', glyph: '♫', name: 'La Nota', el: 'aire', vibe: 'Vive en la música. Sabe todas las letras.' },
-  { id: 'rosa', glyph: '✿', name: 'La Rosa', el: 'tierra', vibe: 'Detallista. Se acuerda de lo que le cuentas.' },
-  { id: 'corona', glyph: '♛', name: 'La Corona', el: 'tierra', vibe: 'Segura de sí misma. Elige ella.' },
-  { id: 'infinito', glyph: '∞', name: 'El Infinito', el: 'tierra', vibe: 'Leal. Las noches con ella no acaban.' },
+  { id: 'alma', glyph: '🪩', name: 'El Alma de la Fiesta', tribe: 'fiesta', rarity: 'comun', vibe: 'Si no ha llegado, la fiesta no ha empezado.' },
+  { id: 'dj', glyph: '🎧', name: 'El DJ Incomprendido', tribe: 'fiesta', rarity: 'comun', vibe: 'Tiene la playlist perfecta. Nadie le deja ponerla.' },
+  { id: 'karaoke', glyph: '🎤', name: 'La Voz del Karaoke', tribe: 'fiesta', rarity: 'rara', vibe: 'Se sabe todas. Las canta todas. Sin excepción.' },
+  { id: 'filosofo', glyph: '🌙', name: 'El Filósofo de las 4 AM', tribe: 'calma', rarity: 'comun', vibe: 'A partir de cierta hora, solo habla del sentido de la vida.' },
+  { id: 'foto', glyph: '📸', name: 'El Fotógrafo Oficial', tribe: 'calma', rarity: 'comun', vibe: 'Sin sus fotos, esta noche no habría pasado.' },
+  { id: 'confidente', glyph: '🫶', name: 'El Confidente', tribe: 'calma', rarity: 'rara', vibe: 'Diez minutos a su lado y ya le has contado tu vida.' },
+  { id: 'fantasma', glyph: '👻', name: 'El Fantasma', tribe: 'caos', rarity: 'comun', vibe: 'Se va sin despedirse. Siempre. Nadie sabe cómo.' },
+  { id: 'after', glyph: '🌅', name: 'El Rey del After', tribe: 'caos', rarity: 'comun', vibe: 'Para él la noche acaba cuando sale el sol. O más tarde.' },
+  { id: 'planb', glyph: '🗺️', name: 'El del Plan B', tribe: 'caos', rarity: 'rara', vibe: 'Si cierra el bar, sabe exactamente dónde seguir.' },
+  { id: 'romantico', glyph: '💘', name: 'El Romántico', tribe: 'corazon', rarity: 'comun', vibe: 'Se enamora tres veces por noche. Las tres de verdad.' },
+  { id: 'pista', glyph: '💃', name: 'La Estrella de la Pista', tribe: 'corazon', rarity: 'comun', vibe: 'Baila como si nadie mirase. Todos miran.' },
+  { id: 'unicornio', glyph: '🦄', name: 'El Unicornio', tribe: 'corazon', rarity: 'legendaria', vibe: 'Uno entre muchos. Si lo encuentras, pide un deseo.' },
 ];
 
-export const EL_LABEL: Record<Element, string> = { fuego: 'Fuego', agua: 'Agua', aire: 'Aire', tierra: 'Tierra' };
+export const TRIBE_LABEL: Record<Tribe, string> = { fiesta: 'Fiesta', calma: 'Calma', caos: 'Caos', corazon: 'Corazón' };
+export const RARITY_LABEL: Record<Rarity, string> = { comun: 'Común', rara: 'Rara', legendaria: 'Legendaria' };
+const WEIGHT: Record<Rarity, number> = { comun: 10, rara: 5, legendaria: 2 };
+const TOTAL = DECK.reduce((a, c) => a + WEIGHT[c.rarity], 0);
 
-/** La carta de esta noche de una persona (por su usuario o por un id anónimo del navegador). */
-export function nightCard(who: string, key = nightKey()): NightCard {
-  return DECK[hash(`card|${normName(who)}|${key}`) % DECK.length];
+/** El personaje de alguien: fijo para siempre, sale de su id de cuenta (o del id anónimo del navegador). */
+export function characterFor(id: string): NightCard {
+  let n = hash(`char|${id}`) % TOTAL;
+  for (const c of DECK) {
+    n -= WEIGHT[c.rarity];
+    if (n < 0) return c;
+  }
+  return DECK[0];
 }
+
+export const cardById = (id: string) => DECK.find((c) => c.id === id) ?? null;
 
 export type Match = { kind: 'twin' | 'kin' | 'mix'; title: string; text: string };
 
 const MIX: Record<string, string> = {
-  'agua|fuego': 'Agua y fuego: o saltan chispas o sale vapor. Solo hay una forma de saberlo.',
-  'aire|fuego': 'Aire y fuego: se avivan el uno al otro. Peligro (del bueno).',
-  'fuego|tierra': 'Fuego y tierra: uno pone la locura y el otro el plan.',
-  'agua|aire': 'Agua y aire: tormenta perfecta. Nadie se aburre.',
-  'agua|tierra': 'Agua y tierra: de esas combinaciones que crecen despacio.',
-  'aire|tierra': 'Aire y tierra: uno sueña y el otro lo hace realidad.',
+  'calma|fiesta': 'Fiesta y Calma: uno enciende la noche y el otro hace que merezca la pena.',
+  'caos|fiesta': 'Fiesta y Caos: esta noche no va a acabar bien. Va a acabar genial.',
+  'corazon|fiesta': 'Fiesta y Corazón: la pista es vuestra. Lo demás, ya se verá.',
+  'calma|caos': 'Calma y Caos: uno lo lía y el otro lo arregla. Pareja clásica.',
+  'calma|corazon': 'Calma y Corazón: de esas conversaciones que se alargan hasta que cierran.',
+  'caos|corazon': 'Caos y Corazón: peligro del bueno. Mucho cuidado.',
 };
 
 export function matchCards(a: NightCard, b: NightCard): Match {
-  if (a.id === b.id) return { kind: 'twin', title: '¡Cartas gemelas!', text: `Los dos tenéis ${a.name}. Una entre doce: esto no es casualidad.` };
-  if (a.el === b.el) return { kind: 'kin', title: `Mismo elemento: ${EL_LABEL[a.el]}`, text: 'Sois afines. Lo vais a notar en cuanto habléis un rato.' };
-  return { kind: 'mix', title: `${a.name} + ${b.name}`, text: MIX[[a.el, b.el].sort().join('|')] ?? 'Combinación rara. Merece una conversación.' };
+  if (a.id === b.id) return { kind: 'twin', title: '¡Sois el mismo personaje!', text: `Los dos sois ${a.name}. Pasa muy pocas veces: si os intercambiáis las tarjetas, queda marcado en vuestra agenda.` };
+  if (a.tribe === b.tribe) return { kind: 'kin', title: `Misma tribu: ${TRIBE_LABEL[a.tribe]}`, text: 'Sois de la misma tribu. Lo vais a notar en cuanto habléis un rato.' };
+  return { kind: 'mix', title: `${a.name} + ${b.name}`, text: MIX[[a.tribe, b.tribe].sort().join('|')] ?? 'Combinación rara. Merece una conversación.' };
 }
 
-/** Reto para hacer juntos según las dos cartas: los dos ven el mismo. */
+/** Reto para hacer juntos según los dos personajes: los dos ven el mismo. */
 export const DUO_DARES = [
   'Contaos vuestra canción del verano y bailad 20 segundos de cada una.',
   'Adivinad la edad del otro. Quien más se aleje, invita a la siguiente.',
@@ -76,33 +84,9 @@ export const DUO_DARES = [
   'Brindad por algo que os haya pasado esta semana.',
 ];
 
-export function duoDare(a: NightCard, b: NightCard, key = nightKey()): string {
-  return DUO_DARES[hash(`dare|${[a.id, b.id].sort().join('|')}|${key}`) % DUO_DARES.length];
+export function duoDare(a: NightCard, b: NightCard): string {
+  return DUO_DARES[hash(`dare|${[a.id, b.id].sort().join('|')}`) % DUO_DARES.length];
 }
-
-// ---------------------------------------------------------------------------
-// Retos de la noche: para quien no sabe cómo arrancar
-// ---------------------------------------------------------------------------
-export type Challenge = { k: 'frase' | 'valiente' | 'juego'; text: string; pts: number };
-
-export const CHALLENGE_LABEL: Record<Challenge['k'], string> = { frase: 'Entra con esta frase', valiente: 'Reto valiente', juego: 'Reto de juego' };
-
-export const CHALLENGES: Challenge[] = [
-  { k: 'frase', pts: 10, text: '«Tengo una teoría y necesito tu opinión: ¿piña en la pizza sí o no?»' },
-  { k: 'frase', pts: 10, text: '«Me han retado a hablar con la persona con mejor estilo de aquí. No me hagas quedar mal.»' },
-  { k: 'frase', pts: 10, text: '«Rápido: ¿cuál es la canción que te haría salir a bailar ahora mismo?»' },
-  { k: 'frase', pts: 10, text: '«¿Me ayudas a ganar una apuesta? Dicen que no me atrevo a pedirte el Instagram.»' },
-  { k: 'frase', pts: 10, text: '«Llevas toda la noche con cara de saber dónde está el mejor plan. ¿Me equivoco?»' },
-  { k: 'frase', pts: 10, text: '«Tienes pinta de elegir montaña antes que playa. Demuéstrame que me equivoco.»' },
-  { k: 'frase', pts: 15, text: '«Te propongo un juego: toca mi funda y dime cuánto coincidimos.»' },
-  { k: 'valiente', pts: 20, text: 'Haz un cumplido sincero (que no sea físico) a alguien que no conozcas.' },
-  { k: 'valiente', pts: 20, text: 'Pide a alguien que te recomiende una canción y pídela al DJ.' },
-  { k: 'valiente', pts: 25, text: 'Invita a alguien a bailar la siguiente canción, sea la que sea.' },
-  { k: 'valiente', pts: 25, text: 'Consigue que alguien nuevo toque tu funda esta noche.' },
-  { k: 'juego', pts: 15, text: 'Encuentra a alguien con tu misma carta de la noche (o de tu mismo elemento).' },
-  { k: 'juego', pts: 15, text: 'Haz que alguien haga tu juego «¿Cuánto coincidimos?» y saque más del 50 %.' },
-  { k: 'juego', pts: 15, text: 'Adivina el signo de alguien en tres intentos. Si fallas, te toca invitar.' },
-];
 
 // ---------------------------------------------------------------------------
 // Ruleta para dos: al guardaros el contacto, os toca hacer algo juntos

@@ -7,8 +7,7 @@ import { getMyProfile, requireProfile } from '@/lib/dal';
 import { activeView, asView, contactSnapshot, meetMode, toPublic, type View } from '@/lib/profile';
 import { resolveProfileById } from '@/lib/public-profile';
 import { localDate } from '@/lib/contacts';
-import { notify } from '@/lib/notify';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { connectBack, defaultCategory } from '@/lib/connect';
 import { viewSchema } from '@/lib/validation';
 
 export async function signOut() {
@@ -55,7 +54,7 @@ export async function acceptRequest(fd: FormData) {
     .insert({
       ...fields,
       owner_id: me.id,
-      category: r.view === 'business' ? 'Business' : me.categories.includes('Fiesta') ? 'Fiesta' : 'Social',
+      category: defaultCategory(me.categories, asView(r.view)),
       note: r.message ?? '',
       met_on: localDate(me.timezone),
       source: 'exchange',
@@ -69,36 +68,6 @@ export async function acceptRequest(fd: FormData) {
   revalidatePath('/panel');
   if (c) redirect(`/contactos/${c.id}?nuevo=1`);
   redirect('/contactos');
-}
-
-/**
- * Intercambio mutuo: al aceptar a alguien de Vayro, tu tarjeta (en el mismo modo que eligió) entra
- * también en su agenda y le llega un aviso. Solo se comparte lo que ese modo hace público.
- */
-async function connectBack(me: Awaited<ReturnType<typeof requireProfile>>, otherId: string, view: View) {
-  const admin = createAdminClient();
-  const { data: other } = await admin.from('profiles').select('id, timezone, categories').eq('id', otherId).maybeSingle();
-  if (!other) return;
-  const pub = toPublic(me, view);
-  const snap = contactSnapshot(pub);
-  const cats = (other.categories as string[] | null) ?? [];
-  const tz = (other.timezone as string) || 'Europe/Madrid';
-  const { error } = await admin.from('contacts').insert({
-    owner_id: other.id,
-    linked_profile_id: me.id,
-    name: pub.name || me.handle,
-    ...snap,
-    links: { ...snap.links, tap: me.handle },
-    category: view === 'business' ? (cats.includes('Business') ? 'Business' : cats[0] ?? 'Business') : cats.includes('Fiesta') ? 'Fiesta' : cats.includes('Social') ? 'Social' : cats[0] ?? 'Social',
-    met_on: localDate(tz),
-    source: 'exchange',
-    card: pub,
-    mode: view,
-  });
-  // 23505: ya te tenía guardado. El aviso sale igual: ha aceptado su solicitud.
-  if (error && error.code !== '23505') return;
-  const name = (me.display_name || me.handle).split(' ')[0];
-  await notify({ profileId: other.id, kind: 'accepted', title: `${name} ha aceptado tu tarjeta`, body: 'Ya estáis conectados: tenéis el perfil del otro en la agenda.', href: '/contactos' });
 }
 
 export async function ignoreRequest(fd: FormData) {

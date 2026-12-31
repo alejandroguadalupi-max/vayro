@@ -90,3 +90,24 @@ export async function deleteAccount(_p: State, fd: FormData): Promise<State> {
   await supabase.auth.signOut();
   redirect('/?cuenta=eliminada');
 }
+
+/** Crear o cambiar la contraseña. Con ella se entra con email y contraseña, sin esperar códigos. */
+export async function setPassword(_p: State, fd: FormData): Promise<State> {
+  await requireProfile();
+  const pw = String(fd.get('password') ?? '');
+  const pw2 = String(fd.get('password2') ?? '');
+  if (pw.length < 8) return { error: 'Mínimo 8 caracteres.' };
+  if (pw.length > 72) return { error: 'Demasiado larga (máximo 72).' };
+  if (pw !== pw2) return { error: 'Las dos contraseñas no coinciden.' };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password: pw, data: { has_password: true } });
+  if (error) {
+    if (/same/i.test(error.message)) return { error: 'Es la misma que ya tenías.' };
+    if (/weak|pwned|leaked/i.test(error.message)) return { error: 'Esa contraseña es demasiado fácil o ha aparecido en filtraciones. Prueba otra.' };
+    return { error: 'No se pudo guardar. Vuelve a entrar e inténtalo otra vez.' };
+  }
+  // El token aún lleva los datos viejos: se renueva para que la web sepa ya que tienes contraseña.
+  await supabase.auth.refreshSession();
+  revalidatePath('/', 'layout');
+  return { ok: 'Contraseña guardada. A partir de ahora entras con tu email y esta contraseña.' };
+}

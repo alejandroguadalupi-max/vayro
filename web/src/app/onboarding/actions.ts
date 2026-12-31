@@ -12,7 +12,7 @@ import { NEXT_COOKIE, safeNext } from '@/lib/next-path';
 export type OnboardingState = { error?: string; field?: string; values?: Record<string, string> };
 
 export async function createProfile(_prev: OnboardingState, fd: FormData): Promise<OnboardingState> {
-  const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
+  const { password, ...values } = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   const uid = await getUserId();
   if (!uid) redirect('/login?next=/onboarding');
 
@@ -21,6 +21,7 @@ export async function createProfile(_prev: OnboardingState, fd: FormData): Promi
   const d = parsed.data;
   const problem = handleProblem(d.handle);
   if (problem) return { error: problem, field: 'handle', values };
+  if (password !== undefined && (password.length < 8 || password.length > 72)) return { error: 'La contraseña necesita entre 8 y 72 caracteres.', field: 'password', values };
 
   let tz = 'Europe/Madrid';
   try {
@@ -31,6 +32,11 @@ export async function createProfile(_prev: OnboardingState, fd: FormData): Promi
   } catch {}
 
   const supabase = await createClient();
+  if (password !== undefined) {
+    const { error: pe } = await supabase.auth.updateUser({ password, data: { has_password: true } });
+    if (pe) return { error: /weak|pwned|leaked/i.test(pe.message) ? 'Esa contraseña es demasiado fácil o ha aparecido en filtraciones. Prueba otra.' : 'No se pudo guardar la contraseña. Inténtalo de nuevo.', field: 'password', values };
+    await supabase.auth.refreshSession();
+  }
   const { error } = await supabase.from('profiles').insert({
     id: uid,
     handle: d.handle,

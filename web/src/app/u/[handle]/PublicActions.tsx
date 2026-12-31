@@ -1,46 +1,48 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useEffect, useState } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { SEND_EVENT } from '@/components/GameCard';
 import { Icon } from '@/components/Icon';
 import { Roulette } from '@/components/Roulette';
-import { pairSeed } from '@/lib/night';
 import { Sheet } from '@/components/Sheet';
 import { Submit } from '@/components/Submit';
 import { Turnstile } from '@/components/Turnstile';
-import { VIEW_LABEL, VIEWS, type View } from '@/lib/profile';
-import { reportProfile, saveToContacts, sendLite, sendMine, type ActionState } from './actions';
+import { pairSeed } from '@/lib/night';
+import { VIEW_LABEL, type View } from '@/lib/profile';
+import { exchangeCards, reportProfile, sendLite, type ActionState, type ExchangeState } from './actions';
 
-export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; categories: string[]; myView: View; name: string; handle: string };
+export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; myView: View; name: string };
 
 type Props = {
   handle: string;
   firstName: string;
   view: View;
   viewer: Viewer;
-  savedId: string | null;
+  /** Ya está en tu agenda: no se puede volver a guardar ni enviar. */
+  saved: { id: string; since: string } | null;
   canSend: boolean;
   sendBlockedReason: string | null;
   t: string;
   via: 'nfc' | 'qr' | 'link';
   turnstileKey: string;
-  /** Viene de escanear su QR en Vayro: abre directamente el formulario de guardar. */
-  autoSave?: boolean;
+  /** Vuelve de iniciar sesión tras pulsar «Intercambiar»: se hace solo. */
+  autoExchange?: boolean;
+  /** Viene de escanear su QR desde Vayro. */
+  scanned?: boolean;
 };
 
-const Done = ({ text, onClose, seed }: { text: string; onClose: () => void; seed?: string }) => (
+const Done = ({ text, onClose }: { text: string; onClose: () => void }) => (
   <div>
     <p style={{ fontSize: 18 }}>{text}</p>
-    {seed && <Roulette seed={seed} compact />}
     <button type="button" className="btn sec wide" style={{ marginTop: 20 }} onClick={onClose}>Cerrar</button>
   </div>
 );
 
+/** Sin cuenta: solo nombre y una red. Con consentimiento y límites anti-spam. */
 function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: string }) {
   const [s, action] = useActionState<ActionState, FormData>(sendLite, {});
-  const [name, setName] = useState('');
-  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} seed={p.view === 'night' && name.trim() ? pairSeed(p.firstName, name) : undefined} />;
+  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} />;
   return (
     <>
       <p className="mute">Sin crear cuenta. Tarda 10 segundos.</p>
@@ -48,7 +50,7 @@ function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: str
         <input type="hidden" name="handle" value={p.handle} />
         <input type="hidden" name="t" value={p.t} />
         <input type="hidden" name="via" value={p.via} />
-        <label className="f"><span>Tu nombre</span><input className="in" name="name" autoComplete="given-name" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="f"><span>Tu nombre</span><input className="in" name="name" autoComplete="given-name" maxLength={60} required /></label>
         <label className="f"><span>Instagram</span><div className="pre"><b>@</b><input className="in" name="instagram" autoCapitalize="none" maxLength={40} /></div></label>
         <label className="f"><span>o teléfono</span><input className="in" name="phone" type="tel" autoComplete="tel" maxLength={24} /></label>
         <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} defaultValue={msg} placeholder="Para que se acuerde de ti" /></label>
@@ -60,133 +62,125 @@ function LiteForm({ p, onClose, msg }: { p: Props; onClose: () => void; msg: str
         {s.error && <p className="formerr" role="alert">{s.error}</p>}
         <Submit className="btn acc wide" pendingText="Enviando…">Enviar</Submit>
       </form>
-      <p className="small" style={{ marginTop: 14, textAlign: 'center' }}>
-        <Link href={`/login?next=${encodeURIComponent(`/@${p.handle}`)}`}>O crea tu tarjeta Vayro gratis y envía la tuya completa</Link>
-      </p>
     </>
   );
 }
 
-function MineForm({ p, onClose, msg }: { p: Props & { viewer: Extract<Viewer, { kind: 'member' }> }; onClose: () => void; msg: string }) {
-  const [s, action] = useActionState<ActionState, FormData>(sendMine, {});
-  if (s.ok) return <Done text={s.message ?? 'Enviado.'} onClose={onClose} seed={p.view === 'night' ? pairSeed(p.firstName, p.viewer.name) : undefined} />;
-  return (
-    <form action={action} className="stack">
-      <p className="mute">Elige qué versión de ti le llega. No se comparte nada más.</p>
+/** Usuario con sesión: un toque guarda su tarjeta y le envía la tuya (la del modo activo). */
+function Exchange({ p, viewer }: { p: Props; viewer: Extract<Viewer, { kind: 'member' }> }) {
+  const [s, action] = useActionState<ExchangeState, FormData>(exchangeCards, {});
+  const [ask, setAsk] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const auto = useRef(false);
+
+  useEffect(() => {
+    if (!p.autoExchange || auto.current || !form.current) return;
+    auto.current = true;
+    const fd = new FormData(form.current);
+    startTransition(() => action(fd));
+  }, [p.autoExchange, action]);
+
+  useEffect(() => {
+    const h = (e: Event) => setAsk(((e as CustomEvent).detail?.message as string | undefined)?.slice(0, 140) ?? '');
+    window.addEventListener(SEND_EVENT, h);
+    return () => window.removeEventListener(SEND_EVENT, h);
+  }, []);
+
+  if (s.ok) {
+    return (
+      <div className={`xdone ${s.already ? 'already' : ''}`} role="status">
+        <span className="xdone-ic"><Icon name={s.already ? 'people' : 'check'} /></span>
+        <p className="xdone-t">{s.message}</p>
+        {s.contactId && (
+          <Link className="btn sec wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Añadir dónde os conocisteis'}<Icon name="chev" /></Link>
+        )}
+        {!s.already && p.view === 'night' && <Roulette seed={pairSeed(p.firstName, viewer.name)} compact />}
+      </div>
+    );
+  }
+
+  const fields = (msg: string) => (
+    <>
       <input type="hidden" name="handle" value={p.handle} />
       <input type="hidden" name="t" value={p.t} />
       <input type="hidden" name="via" value={p.via} />
-      {VIEWS.map((v) => (
-        <label key={v} className="opt" style={{ cursor: 'pointer' }}>
-          <input type="radio" name="view" value={v} defaultChecked={v === p.view} />
-          <span className={`dot ${v}`} /> <b>{VIEW_LABEL[v]}</b>
-        </label>
-      ))}
-      <label className="f"><span>Mensaje (opcional)</span><input className="in" name="message" maxLength={140} defaultValue={msg} placeholder="Para que se acuerde de ti" /></label>
-      {s.error && <p className="formerr" role="alert">{s.error}</p>}
-      <Submit className="btn acc wide" pendingText="Enviando…">Enviar mi perfil</Submit>
-      <p className="small mute" style={{ textAlign: 'center' }}>{p.firstName} decidirá si te guarda. Si no lo hace, no recibirás ningún aviso.</p>
-    </form>
+      <input type="hidden" name="message" value={msg} />
+    </>
   );
-}
 
-function SaveForm({ p, categories, onClose, myName }: { p: Props; categories: string[]; onClose: () => void; myName: string }) {
-  const [s, action] = useActionState<ActionState, FormData>(saveToContacts, {});
-  if (s.ok) return (
-    <div>
-      <p style={{ fontSize: 18 }}>{s.message}</p>
-      {p.view === 'night' && <Roulette seed={pairSeed(p.firstName, myName)} compact />}
-      <div className="row" style={{ marginTop: 20 }}>
-        <Link className="btn" href="/contactos">Ver mis contactos</Link>
-        <button type="button" className="btn sec" onClick={onClose}>Cerrar</button>
-      </div>
-    </div>
-  );
-  const def = p.view === 'business' ? 'Business' : categories.includes('Fiesta') ? 'Fiesta' : 'Social';
   return (
-    <form action={action}>
-      <input type="hidden" name="handle" value={p.handle} />
-      <input type="hidden" name="via" value={p.via} />
-      <p className="small mute" style={{ marginTop: 0 }}>Se guarda su tarjeta entera (lo que muestra ahora) en tu agenda, dentro de la categoría que elijas.</p>
-      <p className="sec-t" style={{ marginTop: 14 }}>¿De qué lo conoces?</p>
-      <div className="chips">
-        {categories.map((c) => (
-          <label key={c} className="chip" style={{ cursor: 'pointer' }}>
-            <input type="radio" name="category" value={c} defaultChecked={c === def || (!categories.includes(def) && c === categories[0])} style={{ margin: 0 }} />
-            {c}
-          </label>
-        ))}
-      </div>
-      <label className="f" style={{ marginTop: 14 }}><span>Dónde</span><input className="in" name="place" maxLength={120} placeholder="Bar, evento, ciudad…" /></label>
-      <label className="f" style={{ marginTop: 12 }}><span>Nota rápida</span><textarea className="in" name="note" maxLength={4000} placeholder="¿De qué hablasteis?" style={{ minHeight: 70 }} /></label>
-      <p className="sec-t">¿Te lo recordamos?</p>
-      <div className="chips">
-        {([['No', 0], ['Mañana', 1], ['En 3 días', 3], ['En 1 semana', 7]] as const).map(([n, d]) => (
-          <label key={n} className="chip" style={{ cursor: 'pointer' }}>
-            <input type="radio" name="remind_in" value={d} defaultChecked={d === 0} style={{ margin: 0 }} />
-            {n}
-          </label>
-        ))}
-      </div>
-      {s.error && <p className="formerr" role="alert">{s.error}</p>}
-      <div style={{ marginTop: 20 }}><Submit className="btn acc wide">Guardar</Submit></div>
-      <p className="small mute" style={{ marginTop: 10, textAlign: 'center' }}>Su tarjeta se mantiene viva: si cambia algo, lo verás desde tu agenda.</p>
-    </form>
+    <>
+      <form ref={form} action={action} className="xform">
+        {fields('')}
+        <Submit className="btn acc wide xbtn" pendingText="Intercambiando…"><Icon name="send" />Intercambiar tarjetas</Submit>
+        <p className="small mute" style={{ textAlign: 'center' }}>
+          Se guarda en tu agenda{p.canSend ? <> y le llega tu tarjeta <b>{VIEW_LABEL[viewer.myView]}</b></> : ''}. Sin rellenar nada.
+        </p>
+        {s.error && <p className="formerr" role="alert">{s.error}</p>}
+      </form>
+      {ask !== null && (
+        <Sheet title={`Intercambiar tarjetas con ${p.firstName}`} onClose={() => setAsk(null)}>
+          <form action={(fd) => { setAsk(null); action(fd); }} className="stack">
+            {fields(ask)}
+            <p className="mute">Le llegará tu tarjeta {VIEW_LABEL[viewer.myView]} con este mensaje:</p>
+            <p className="xmsg">“{ask}”</p>
+            <Submit className="btn acc wide" pendingText="Intercambiando…"><Icon name="send" />Intercambiar</Submit>
+          </form>
+        </Sheet>
+      )}
+    </>
   );
 }
 
 export function PublicActions(p: Props) {
-  const [open, setOpen] = useState<null | 'send' | 'save'>(p.autoSave && !p.savedId ? 'save' : null);
-  const [msg, setMsg] = useState('');
-  const close = () => setOpen(null);
-  const night = p.view === 'night';
-  const { canSend } = p;
+  const [lite, setLite] = useState<string | null>(null);
+  const { viewer, canSend } = p;
+
   useEffect(() => {
-    const h = (e: Event) => {
-      if (!canSend) return;
-      setMsg(((e as CustomEvent).detail?.message as string | undefined)?.slice(0, 140) ?? '');
-      setOpen('send');
-    };
+    if (p.saved && p.scanned) navigator.vibrate?.([30, 60, 30]);
+  }, [p.saved, p.scanned]);
+
+  useEffect(() => {
+    if (viewer.kind === 'member' || !canSend) return;
+    const h = (e: Event) => setLite(((e as CustomEvent).detail?.message as string | undefined)?.slice(0, 140) ?? '');
     window.addEventListener(SEND_EVENT, h);
     return () => window.removeEventListener(SEND_EVENT, h);
-  }, [canSend]);
+  }, [viewer.kind, canSend]);
+
+  if (p.saved) {
+    return (
+      <div className="xdone already" role="status">
+        <span className="xdone-ic"><Icon name="people" /></span>
+        <p className="xdone-t">
+          {p.scanned ? 'Ya habías guardado a ' : 'Ya tienes a '}<b>{p.firstName}</b> en tu agenda
+          <span className="small mute" style={{ display: 'block', marginTop: 2 }}>Desde el {new Date(p.saved.since).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}</span>
+        </p>
+        <Link className="btn sec wide" href={`/contactos/${p.saved.id}`}>Ver su ficha<Icon name="chev" /></Link>
+      </div>
+    );
+  }
+
+  if (viewer.kind === 'member') return <Exchange p={p} viewer={viewer} />;
+
+  const back = `/@${p.handle}?${new URLSearchParams({ ...(p.t ? { t: p.t } : {}), via: p.via, intercambiar: '1' })}`;
   return (
     <>
-      <div className="acts">
-        <a className={`btn ${night ? 'acc' : ''}`} href={`/@${p.handle}/vcard`}><Icon name="phone" />Guardar contacto</a>
-        {p.canSend ? (
-          <button type="button" className="btn sec" onClick={() => { setMsg(''); setOpen('send'); }}><Icon name="send" />Enviarle el mío</button>
+      <div className="xform">
+        <Link className="btn acc wide xbtn" href={viewer.kind === 'nouser-profile' ? '/onboarding' : `/login?next=${encodeURIComponent(back)}`}>
+          <Icon name="send" />Intercambiar tarjetas
+        </Link>
+        <p className="small mute" style={{ textAlign: 'center' }}>
+          {viewer.kind === 'nouser-profile' ? 'Termina tu perfil y se hace en un toque.' : 'Entra o crea tu Vayro gratis: quedáis guardados en la agenda del otro.'}
+        </p>
+        {canSend ? (
+          <button type="button" className="btn ghost wide" onClick={() => setLite('')}>Enviarle mi contacto sin cuenta</button>
         ) : (
-          <button type="button" className="btn sec" disabled title={p.sendBlockedReason ?? ''}>Enviarle el mío</button>
-        )}
-        {p.savedId ? (
-          <Link className="btn sec" style={{ gridColumn: '1/-1' }} href={`/contactos/${p.savedId}`}><Icon name="check" />Guardado en tu agenda Vayro</Link>
-        ) : (
-          <button type="button" className="btn sec" style={{ gridColumn: '1/-1' }} onClick={() => setOpen('save')}><Icon name="plus" />Guardar su tarjeta en Vayro</button>
+          p.sendBlockedReason && <p className="small mute" style={{ textAlign: 'center' }}>{p.sendBlockedReason}</p>
         )}
       </div>
-      {!p.canSend && p.sendBlockedReason && <p className="small mute" style={{ marginTop: 8 }}>{p.sendBlockedReason}</p>}
-
-      {open === 'send' && (
-        <Sheet title={`Envía tu contacto a ${p.firstName}`} onClose={close}>
-          {p.viewer.kind === 'member' ? <MineForm p={{ ...p, viewer: p.viewer }} onClose={close} msg={msg} /> : <LiteForm p={p} onClose={close} msg={msg} />}
-        </Sheet>
-      )}
-      {open === 'save' && (
-        <Sheet title={`Guardar la tarjeta de ${p.firstName}`} onClose={close}>
-          {p.viewer.kind === 'member' ? (
-            <SaveForm p={p} categories={p.viewer.categories} onClose={close} myName={p.viewer.name} />
-          ) : (
-            <div>
-              <p className="mute">Para guardar su tarjeta entera, con categoría, nota y recordatorio, necesitas una cuenta Vayro gratuita. No hace falta funda.</p>
-              <div className="stack" style={{ marginTop: 18 }}>
-                <Link className="btn acc wide" href={p.viewer.kind === 'nouser-profile' ? '/onboarding' : `/login?next=${encodeURIComponent(`/@${p.handle}`)}`}>
-                  {p.viewer.kind === 'nouser-profile' ? 'Termina de crear tu perfil' : 'Crear mi Vayro gratis'}
-                </Link>
-                <a className="btn sec wide" href={`/@${p.handle}/vcard`}>Solo guardar en los contactos del móvil</a>
-              </div>
-            </div>
-          )}
+      {lite !== null && (
+        <Sheet title={`Envía tu contacto a ${p.firstName}`} onClose={() => setLite(null)}>
+          <LiteForm p={p} onClose={() => setLite(null)} msg={lite} />
         </Sheet>
       )}
     </>

@@ -51,10 +51,6 @@ export function BigCard({ c, today }: { c: ContactRow; today: string }) {
               <span>{l.label}</span>
             </a>
           ))}
-          <a className="bc-act" href={`/contactos/${c.id}/vcard`} aria-label="Guardar en los contactos del móvil">
-            <Icon name="dl" />
-            <span>Al móvil</span>
-          </a>
         </div>
         <Link className="btn sec wide" style={{ marginTop: 14 }} href={`/contactos/${c.id}`}>Ver ficha y notas</Link>
       </div>

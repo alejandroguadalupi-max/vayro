@@ -1,31 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { DECK, duoDare, matchCards, nightCard, nightKey, pairSeed, ROULETTE, rouletteSpin } from '@/lib/night';
+import { cardById, characterFor, DECK, duoDare, matchCards, pairSeed, ROULETTE, rouletteSpin } from '@/lib/night';
 
-describe('carta de la noche', () => {
-  it('la noche dura hasta las 6:00 de Madrid', () => {
-    expect(nightKey(new Date('2026-12-31T01:00:00Z'))).toBe('2026-12-30'); // 2:00 en Madrid
-    expect(nightKey(new Date('2026-12-31T06:00:00Z'))).toBe('2026-12-31'); // 7:00 en Madrid
+describe('personajes Vayro', () => {
+  it('cada cuenta tiene siempre el mismo personaje', () => {
+    const id = '3f6c1f7e-1111-4222-8333-944455556666';
+    expect(characterFor(id)).toEqual(characterFor(id));
   });
 
-  it('cada persona tiene la misma carta toda la noche, y cambia otra noche', () => {
-    const a = nightCard('alejandro', '2026-12-30');
-    expect(nightCard('Alejandro ', '2026-12-30')).toEqual(a);
-    const days = new Set(Array.from({ length: 20 }, (_, i) => nightCard('alejandro', `2027-01-${String(i + 1).padStart(2, '0')}`).id));
-    expect(days.size).toBeGreaterThan(3);
+  it('salen todos los personajes, y los legendarios son los más raros', () => {
+    const counts = new Map<string, number>();
+    for (let i = 0; i < 6000; i++) {
+      const c = characterFor(`user-${i}`);
+      counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(DECK.length);
+    const legend = counts.get('unicornio')!;
+    const common = counts.get('alma')!;
+    expect(legend).toBeLessThan(common / 2);
   });
 
-  it('las cartas se reparten por toda la baraja', () => {
-    const ids = new Set(Array.from({ length: 300 }, (_, i) => nightCard(`p${i}`, '2026-12-30').id));
-    expect(ids.size).toBe(DECK.length);
-  });
-
-  it('gemelas, mismo elemento o combinación; el reto es el mismo en los dos sentidos', () => {
-    const [sol, rayo, luna] = [DECK[0], DECK[1], DECK[3]];
-    expect(matchCards(sol, sol).kind).toBe('twin');
-    expect(matchCards(sol, rayo).kind).toBe('kin');
-    expect(matchCards(sol, luna).kind).toBe('mix');
-    expect(matchCards(luna, sol).text).toBe(matchCards(sol, luna).text);
-    expect(duoDare(sol, luna, 'k')).toBe(duoDare(luna, sol, 'k'));
+  it('mismo personaje, misma tribu o combinación; el reto es el mismo en los dos sentidos', () => {
+    const [alma, dj, filosofo] = [cardById('alma')!, cardById('dj')!, cardById('filosofo')!];
+    expect(matchCards(alma, alma).kind).toBe('twin');
+    expect(matchCards(alma, dj).kind).toBe('kin');
+    expect(matchCards(alma, filosofo).kind).toBe('mix');
+    expect(matchCards(filosofo, alma).text).toBe(matchCards(alma, filosofo).text);
+    expect(duoDare(alma, filosofo)).toBe(duoDare(filosofo, alma));
   });
 });
 

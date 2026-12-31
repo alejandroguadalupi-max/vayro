@@ -8,10 +8,11 @@ import { clientIp } from '@/lib/request';
 import { ipHash, verifyTapToken } from '@/lib/tokens';
 import { verifyTurnstile } from '@/lib/turnstile';
 import { localDate } from '@/lib/contacts';
-import { activeView, contactSnapshot, meetMode } from '@/lib/profile';
+import { activeView, contactSnapshot, meetMode, VIEW_LABEL } from '@/lib/profile';
+import { connectBack, defaultCategory } from '@/lib/connect';
 import { notify } from '@/lib/notify';
 import { resolveProfile } from '@/lib/public-profile';
-import { firstError, liteRequestSchema, saveFromProfileSchema, viewSchema } from '@/lib/validation';
+import { firstError, liteRequestSchema } from '@/lib/validation';
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -73,83 +74,91 @@ export async function sendLite(_p: ActionState, fd: FormData): Promise<ActionSta
   return { ok: true, message: `${target.display_name.split(' ')[0] || 'La otra persona'} decidirá si te guarda. No verá nada más de ti, y si no lo acepta en 30 días se borra.` };
 }
 
-/** Usuario de Vayro: envía su tarjeta (el modo que elija). */
-export async function sendMine(_p: ActionState, fd: FormData): Promise<ActionState> {
+export type ExchangeState = ActionState & { contactId?: string; already?: boolean; connected?: boolean };
+
+/**
+ * Intercambiar tarjetas en un toque (usuario con sesión). Hace tres cosas:
+ * 1. Guarda su tarjeta (lo que muestra ahora) en tu agenda.
+ * 2. Si esa persona ya te había enviado la suya, cierra el intercambio: los dos quedáis conectados.
+ * 3. Si no, le envía tu tarjeta del modo que tienes activo, y decide si te guarda.
+ */
+export async function exchangeCards(_p: ExchangeState, fd: FormData): Promise<ExchangeState> {
   const me = await getMyProfile();
-  if (!me) return { error: 'Inicia sesión para enviar tu perfil.' };
+  if (!me) return { error: 'Inicia sesión para intercambiar tarjetas.' };
   const handle = String(fd.get('handle') ?? '').toLowerCase();
-  const view = viewSchema.safeParse(fd.get('view'));
-  if (!view.success) return { error: 'Elige Night o Business.' };
-  const target = await loadTarget(handle);
-  if (!target) return { error: 'Este perfil ya no existe.' };
-  if (target.id === me.id) return { error: 'Es tu propio perfil.' };
-  const pe = policyError(target, String(fd.get('t') ?? ''));
-  if (pe) return { error: pe };
-
-  const admin = createAdminClient();
-  const since1h = new Date(Date.now() - 3600_000).toISOString();
-  const [{ count: recent }, { count: blocked }] = await Promise.all([
-    admin.from('exchange_requests').select('id', { count: 'exact', head: true }).eq('from_profile_id', me.id).gte('created_at', since1h),
-    admin.from('blocks').select('id', { count: 'exact', head: true }).eq('owner_id', target.id).eq('blocked_profile_id', me.id),
-  ]);
-  if ((recent ?? 0) >= 20) return { error: 'Has enviado muchos perfiles en la última hora. Espera un poco.' };
-  const okMsg = `Enviado. ${target.display_name.split(' ')[0] || 'La otra persona'} decidirá si te guarda.`;
-  if ((blocked ?? 0) > 0) return { ok: true, message: okMsg };
-
-  const via = ['nfc', 'qr'].includes(String(fd.get('via'))) ? String(fd.get('via')) : 'link';
-  const { error } = await admin.from('exchange_requests').insert({
-    to_profile_id: target.id,
-    from_profile_id: me.id,
-    kind: 'tap',
-    view: view.data,
-    name: me.display_name || me.handle,
-    instagram: view.data === 'night' && me.visibility.social.social ? me.social.instagram ?? '' : '',
-    message: String(fd.get('message') ?? '').trim().slice(0, 140),
-    via,
-    consent_at: new Date().toISOString(),
-  });
-  if (error?.code === '23505') return { ok: true, message: 'Ya se lo habías enviado. Está pendiente de que lo vea.' };
-  if (error) return { error: 'No se pudo enviar.' };
-  await notify({ profileId: target.id, kind: 'request', title: `${(me.display_name || me.handle).split(' ')[0]} te ha enviado su tarjeta Vayro`, body: 'Si la aceptas, quedáis guardados en la agenda del otro.', href: '/panel' });
-  return { ok: true, message: okMsg };
-}
-
-/** Guardar el perfil visitado en la agenda propia, con contexto. */
-export async function saveToContacts(_p: ActionState, fd: FormData): Promise<ActionState> {
-  const me = await getMyProfile();
-  if (!me) return { error: 'Inicia sesión para guardar en tu agenda.' };
-  const parsed = saveFromProfileSchema.safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { error: firstError(parsed.error) };
-  const d = parsed.data;
-  if (!me.categories.includes(d.category)) return { error: 'Categoría no válida.' };
-  const r = await resolveProfile(d.handle);
+  const message = String(fd.get('message') ?? '').trim().slice(0, 140);
+  const via = (['nfc', 'qr'] as const).find((v) => v === fd.get('via')) ?? 'link';
+  const r = await resolveProfile(handle);
   if (r.kind !== 'found') return { error: 'Este perfil ya no existe.' };
   if (r.row.id === me.id) return { error: 'Es tu propio perfil.' };
   if (r.row.paused) return { error: 'Este Vayro está en pausa.' };
+  const first = (r.pub.name || r.row.handle).split(' ')[0];
+  const myView = activeView(me);
 
-  const snap = contactSnapshot(r.pub);
   const supabase = await createClient();
-  const { error } = await supabase.from('contacts').insert({
-    owner_id: me.id,
-    linked_profile_id: r.row.id,
-    name: r.pub.name || r.row.handle,
-    ...snap,
-    links: { ...snap.links, tap: r.row.handle },
-    category: d.category,
-    place: d.place,
-    note: d.note,
-    met_on: localDate(me.timezone),
-    reminder_on: d.remind_in ? localDate(me.timezone, d.remind_in) : null,
-    reminder_text: d.remind_in ? `Seguimiento con ${(r.pub.name || r.row.handle).split(' ')[0]}` : '',
-    source: d.via,
-    card: r.pub,
-    mode: meetMode(activeView(me), r.view),
-  });
-  if (error?.code === '23505') return { ok: true, message: 'Ya lo tenías en tu agenda.' };
-  if (error) return { error: 'No se pudo guardar.' };
-  revalidatePath(`/u/${d.handle}`);
+  const snap = contactSnapshot(r.pub);
+  const { data: c, error } = await supabase
+    .from('contacts')
+    .insert({
+      owner_id: me.id,
+      linked_profile_id: r.row.id,
+      name: r.pub.name || r.row.handle,
+      ...snap,
+      links: { ...snap.links, tap: r.row.handle },
+      category: defaultCategory(me.categories, r.view),
+      note: message ? `Le escribí: «${message}»` : '',
+      met_on: localDate(me.timezone),
+      source: via,
+      card: r.pub,
+      mode: meetMode(myView, r.view),
+    })
+    .select('id')
+    .single();
+  if (error?.code === '23505') {
+    const { data: old } = await supabase.from('contacts').select('id').eq('linked_profile_id', r.row.id).maybeSingle();
+    return { ok: true, already: true, contactId: old?.id, message: `Ya tienes a ${first} en tu agenda.` };
+  }
+  if (error || !c) return { error: 'No se pudo guardar. Inténtalo de nuevo.' };
   revalidatePath('/contactos');
-  return { ok: true, message: `Guardado en ${d.category}.` };
+  revalidatePath('/panel');
+
+  const admin = createAdminClient();
+  // ¿Ya te había enviado la suya? Entonces el intercambio se cierra aquí.
+  const { data: pending } = await admin.from('exchange_requests').select('id').eq('from_profile_id', r.row.id).eq('to_profile_id', me.id).maybeSingle();
+  if (pending) {
+    await admin.from('exchange_requests').delete().eq('id', pending.id);
+    await connectBack(me, r.row.id, myView);
+    return { ok: true, connected: true, contactId: c.id, message: `¡Conectados! ${first} te había enviado su tarjeta: ya estáis en la agenda del otro.` };
+  }
+
+  const savedOnly = `${first} está en tu agenda.`;
+  const pe = policyError({ id: r.row.id, request_policy: r.row.request_policy, display_name: r.row.display_name, paused: r.row.paused }, String(fd.get('t') ?? ''));
+  if (pe) return { ok: true, contactId: c.id, message: `${savedOnly} No hemos podido enviarle la tuya: ${pe.charAt(0).toLowerCase()}${pe.slice(1)}` };
+
+  const since1h = new Date(Date.now() - 3600_000).toISOString();
+  const [{ count: recent }, { count: blocked }] = await Promise.all([
+    admin.from('exchange_requests').select('id', { count: 'exact', head: true }).eq('from_profile_id', me.id).gte('created_at', since1h),
+    admin.from('blocks').select('id', { count: 'exact', head: true }).eq('owner_id', r.row.id).eq('blocked_profile_id', me.id),
+  ]);
+  const okMsg = `${savedOnly} Le ha llegado tu tarjeta ${VIEW_LABEL[myView]}: si la acepta, tú también estarás en la suya.`;
+  if ((recent ?? 0) >= 20) return { ok: true, contactId: c.id, message: `${savedOnly} Has enviado muchas tarjetas en la última hora: la tuya no se ha enviado.` };
+  // Si te ha bloqueado, respondemos igual que si se hubiera enviado: no revelamos el bloqueo.
+  if ((blocked ?? 0) > 0) return { ok: true, contactId: c.id, message: okMsg };
+
+  const { error: re } = await admin.from('exchange_requests').insert({
+    to_profile_id: r.row.id,
+    from_profile_id: me.id,
+    kind: 'tap',
+    view: myView,
+    name: me.display_name || me.handle,
+    instagram: myView === 'night' && me.visibility?.social?.social ? me.social?.instagram ?? '' : '',
+    message,
+    via,
+    consent_at: new Date().toISOString(),
+  });
+  if (re && re.code !== '23505') return { ok: true, contactId: c.id, message: `${savedOnly} No se pudo enviar la tuya; inténtalo más tarde.` };
+  if (!re) await notify({ profileId: r.row.id, kind: 'request', title: `${(me.display_name || me.handle).split(' ')[0]} quiere intercambiar tarjetas`, body: message || 'Si la aceptas, quedáis guardados en la agenda del otro.', href: '/panel' });
+  return { ok: true, contactId: c.id, message: okMsg };
 }
 
 const REASONS = ['impersonation', 'inappropriate', 'spam', 'minor', 'other'] as const;

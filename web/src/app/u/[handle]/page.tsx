@@ -15,8 +15,9 @@ import { PublicActions, ReportButton, type Viewer } from './PublicActions';
 import { InterestButton } from '@/components/InterestButton';
 import { Icon } from '@/components/Icon';
 import { interestWith, type InterestState } from '@/lib/interest';
+import { characterFor } from '@/lib/night';
 
-type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string; guardar?: string }> };
+type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string; guardar?: string; intercambiar?: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const r = await resolveProfile((await params).handle);
@@ -48,14 +49,15 @@ export default async function PublicProfilePage({ params, searchParams }: Params
   const me = uid ? await getMyProfile() : null;
   const isOwner = me?.id === row.id;
   if (row.paused && !isOwner) return <PausedCard />;
-  const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', categories: me.categories, myView: activeView(me), name: me.display_name || me.handle, handle: me.handle };
+  const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', myView: activeView(me), name: me.display_name || me.handle };
 
-  let savedId: string | null = null;
+  let saved: { id: string; since: string } | null = null;
   let interest: InterestState | null = null;
   if (me && !isOwner) {
     const supabase = await createClient();
-    const { data } = await supabase.from('contacts').select('id').eq('linked_profile_id', row.id).maybeSingle();
-    savedId = data?.id ?? null;
+    const { data } = await supabase.from('contacts').select('id, created_at').eq('linked_profile_id', row.id).maybeSingle();
+    saved = data ? { id: data.id as string, since: data.created_at as string } : null;
+    const savedId = saved?.id;
     if (savedId && view === 'night') interest = await interestWith(supabase, row.id);
   }
 
@@ -85,7 +87,7 @@ export default async function PublicProfilePage({ params, searchParams }: Params
       )}
       <ProfileView
         pub={pub}
-        draw={isOwner ? undefined : { viewerHandle: me?.handle ?? null }}
+        draw={isOwner ? undefined : { ownerCardId: characterFor(row.id).id, viewerCardId: me ? characterFor(me.id).id : null }}
         actions={
           isOwner ? undefined : (
             <PublicActions
@@ -93,27 +95,28 @@ export default async function PublicProfilePage({ params, searchParams }: Params
               firstName={firstName}
               view={view}
               viewer={viewer}
-              savedId={savedId}
+              saved={saved}
               canSend={!sendBlockedReason}
               sendBlockedReason={sendBlockedReason}
               t={t}
               via={via}
               turnstileKey={TURNSTILE_SITE_KEY}
-              autoSave={sp.guardar === '1'}
+              autoExchange={sp.intercambiar === '1'}
+              scanned={sp.guardar === '1'}
             />
           )
         }
       />
       {!isOwner && view === 'night' && (
         <div className="ppint">
-          {savedId && interest ? (
-            <InterestButton contactId={savedId} name={pub.name || row.handle} initial={interest} />
+          {saved && interest ? (
+            <InterestButton contactId={saved.id} name={pub.name || row.handle} initial={interest} />
           ) : (
-            <Link className="interest tease" href={me ? `/@${row.handle}?guardar=1` : `/login?next=${encodeURIComponent(`/@${row.handle}?guardar=1`)}`}>
+            <Link className="interest tease" href={me ? `/@${row.handle}?intercambiar=1` : `/login?next=${encodeURIComponent(`/@${row.handle}?intercambiar=1`)}`}>
               <span className="int-ic" aria-hidden><Icon name="heart" /></span>
               <span className="int-t">
                 <b>¿Te gustaría volver a ver a {firstName}?</b>
-                <span>{me ? 'Guárdale en tu Vayro y márcalo en privado.' : 'Crea tu Vayro gratis, guárdale y márcalo en privado.'} {firstName} solo se entera si también quiere volver a verte.</span>
+                <span>{me ? 'Intercambiad las tarjetas y márcalo en privado.' : 'Crea tu Vayro gratis, intercambiad las tarjetas y márcalo en privado.'} {firstName} solo se entera si también quiere volver a verte.</span>
               </span>
               <Icon name="chev" />
             </Link>

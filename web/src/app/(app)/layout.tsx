@@ -9,11 +9,12 @@ import { activeView, VIEW_LABEL } from '@/lib/profile';
 import { createClient } from '@/lib/supabase/server';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const profile = await requireProfile();
+  // Perfil y avisos a la vez, no uno detrás de otro.
+  const [profile, unread] = await Promise.all([
+    requireProfile(),
+    createClient().then((sb) => sb.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)).then((r) => r.count ?? 0),
+  ]);
   const view = activeView(profile);
-  const supabase = await createClient();
-  const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
-  const unread = count ?? 0;
   return (
     <div className="app">
       <header className="top">

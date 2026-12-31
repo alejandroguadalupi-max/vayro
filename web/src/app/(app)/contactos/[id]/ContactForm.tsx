@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from 'react';
 import { ChipInput } from '@/components/ChipInput';
-import { Icon } from '@/components/Icon';
 import { localDate, STATUS_LABEL, STATUSES } from '@/lib/contacts';
 import { deleteContact, updateContact, type ContactEdit } from '../actions';
 
@@ -94,7 +93,6 @@ export function ContactForm({ id, initial, categories, timezone }: { id: string;
           ) : (
             <div className="row">
               <button type="button" className="btn ghost" style={{ color: 'var(--bad)' }} onClick={() => setConfirm(true)}>Eliminar</button>
-              <a className="btn sec" href={`/contactos/${id}/vcard`}><Icon name="card" />vCard</a>
             </div>
           )}
           <div className="row">
