@@ -23,7 +23,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   if (!snap) notFound();
   return (
     <div className="igpage">
-      <Chat chatId={id} name={contact?.name ?? prof?.other_name ?? 'Tu conexión'} photo={prof?.other_photo ?? null} otherId={other} contactId={contact?.id ?? null} initial={snap} />
+      <Chat chatId={id} me={me.id} name={contact?.name ?? prof?.other_name ?? 'Tu conexión'} photo={prof?.other_photo ?? null} otherId={other} contactId={contact?.id ?? null} initial={snap} />
     </div>
   );
 }

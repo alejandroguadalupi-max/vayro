@@ -51,6 +51,16 @@ export async function chatSnapshot(chatId: string): Promise<ChatSnapshot | null>
   };
 }
 
+/** URLs temporales de las fotos de un chat (el resto del chat lo lee el navegador directamente). */
+export async function chatPhotoUrls(chatId: string, paths: string[]): Promise<Record<string, string>> {
+  if (!(await getUserId())) return {};
+  const supabase = await createClient();
+  const { data: c } = await supabase.from('chats').select('id').eq('id', chatId).maybeSingle();
+  if (!c) return {};
+  const ok = paths.filter((p) => typeof p === 'string' && p.startsWith(`${chatId}/`)).slice(0, 100);
+  return Object.fromEntries(await signedUrls('chat', ok));
+}
+
 /** «Escribiendo…» */
 export async function chatTyping(chatId: string): Promise<void> {
   if (!(await getUserId())) return;

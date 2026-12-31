@@ -1,27 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
+import { MeetCalendar, type Met } from '@/components/MeetCalendar';
 import { getHasPassword, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { localDate } from '@/lib/contacts';
 
 export const metadata: Metadata = { title: 'Inicio' };
 
-type Person = { id: string; name: string; card: { photoUrl?: string | null } | null };
+type Row = { id: string; name: string; met_on: string; photo: string | null };
 
 export default async function PanelPage() {
   const me = await requireProfile('/panel');
   const first = me.display_name ? me.display_name.split(' ')[0] : '';
-  const needsPassword = !(await getHasPassword());
+  const today = localDate(me.timezone);
   const supabase = await createClient();
-  const { data } = await supabase
-    .from('contacts')
-    .select('id,name,card')
-    .gte('met_on', localDate(me.timezone, -1))
-    .order('created_at', { ascending: false })
-    .limit(30);
-  const people = (data ?? []) as Person[];
+  const [needsPassword, { data }] = await Promise.all([
+    getHasPassword().then((x) => !x),
+    // Solo lo que pinta el calendario (sin la tarjeta entera): el último año.
+    supabase.from('contacts').select('id,name,met_on,photo:card->>photoUrl').gte('met_on', localDate(me.timezone, -366)).order('met_on', { ascending: false }).limit(800),
+  ]);
+  const people: Met[] = ((data ?? []) as Row[]).map((r) => ({ id: r.id, name: r.name, photo: r.photo ?? null, day: r.met_on }));
 
   return (
     <div className="wrap page home">
@@ -35,37 +34,12 @@ export default async function PanelPage() {
         <h1>{first ? `Esta noche, ${first}` : 'Esta noche'}</h1>
       </div>
 
-      <Link className="hruleta" href="/ruleta">
-        <span className="hruleta-wheel" aria-hidden />
-        <span>
-          <b>La Ruleta</b>
-          <small>Preguntas, confesiones, retos tontos y una foto juntos. Para romper el hielo.</small>
-        </span>
-        <Icon name="chev" />
-      </Link>
-
       <Link className="hact hscan" href="/escanear">
         <Icon name="scan" />
         <span><b>Escanear su tarjeta</b><small>Os guardáis los dos y se abre vuestro chat</small></span>
       </Link>
 
-      <section>
-        <div className="hsec"><h2>Gente de esta noche</h2>{people.length > 0 && <Link href="/contactos">Ver todas</Link>}</div>
-        {people.length === 0 ? (
-          <div className="empty slim">
-            <p>Todavía nadie. Escanea su tarjeta o deja que escaneen la tuya: os guardáis los dos y podéis chatear.</p>
-          </div>
-        ) : (
-          <div className="faces">
-            {people.slice(0, 12).map((c) => (
-              <Link key={c.id} href={`/contactos/${c.id}`} className="face">
-                <Avatar name={c.name} photoUrl={c.card?.photoUrl ?? null} size="md" />
-                <span>{c.name.split(' ')[0]}</span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
+      <MeetCalendar people={people} today={today} />
     </div>
   );
 }

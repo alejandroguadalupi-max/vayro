@@ -59,7 +59,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       <div className="ph" style={{ marginBottom: 8 }}>
         <div>
           <h1>Chats</h1>
-          <p>Los chats se cierran solos unas horas después del primer mensaje y se borra todo. Si os gustáis, pasaos el Instagram antes.</p>
+          <p>Los chats se cierran solos unas horas después del primer mensaje y se borra todo. Si estáis cerca, sacaos una foto juntos: esa se queda en su ficha.</p>
         </div>
       </div>
       {error && <p className="notice bad" style={{ marginBottom: 14 }}>{error}</p>}

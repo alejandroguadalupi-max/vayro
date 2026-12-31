@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PublicLink, PublicProfile } from '@/lib/profile';
+import { asStyle, themeOf } from '@/lib/cardstyle';
 import { Avatar } from './Avatar';
 import { IceCard } from './IceCard';
 import { Icon, linkIcon } from './Icon';
@@ -43,12 +44,26 @@ const Chips = ({ items, style }: { items: string[]; style?: React.CSSProperties 
  */
 export function ProfileView({ pub, actions, preview, below }: { pub: PublicProfile; actions?: ReactNode; preview?: boolean; below?: ReactNode }) {
   const theme = pub.view;
-  const empty = !pub.social.length && !pub.about && !pub.icebreakers.length && !pub.seeking && !pub.pro && !pub.projects.length && !pub.opps && !pub.contact.length;
+  const st = asStyle(pub.style);
+  const t = themeOf(st.theme);
+  const night = theme === 'night';
+  const vars = night
+    ? { ['--ca' as string]: t.a, ['--cb' as string]: t.b, ['--vbg' as string]: t.bg }
+    : { ['--c' as string]: pub.coverColor };
   return (
-    <article className={`pp ${theme}`} style={{ ['--c' as string]: pub.coverColor }}>
-      <div className="cover" />
+    <article
+      className={`pp ${theme} ${night ? 'vc' : ''}`}
+      style={vars}
+      {...(night ? { 'data-theme': st.theme, 'data-pattern': st.pattern, 'data-font': st.font } : {})}
+    >
+      <div className="cover">
+        {night && <span className="vc-aura" aria-hidden />}
+        {night && <span className="vc-pat" aria-hidden />}
+        {night && st.sticker && <span className="vc-sticker" aria-hidden>{st.sticker}</span>}
+        {night && <span className="vc-mark" aria-hidden>VAYRO</span>}
+      </div>
       <div className="pin">
-        <Avatar name={pub.name || pub.handle} photoUrl={pub.photoUrl} size="lg" />
+        <span className="vc-ring"><Avatar name={pub.name || pub.handle} photoUrl={pub.photoUrl} size="lg" /></span>
         <div className="nm">
           {pub.name || 'Tu nombre'}
           {pub.verified && (
@@ -102,7 +117,6 @@ export function ProfileView({ pub, actions, preview, below }: { pub: PublicProfi
           </Block>
         )}
         {pub.contact.length > 0 && <Block title="Contacto">{pub.contact.map((l) => <LinkRow key={l.kind} l={l} preview={preview} />)}</Block>}
-        {empty && <div className="blk mute small">Este modo no muestra más información.</div>}
         {below}
       </div>
     </article>

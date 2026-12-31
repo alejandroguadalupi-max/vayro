@@ -6,7 +6,9 @@ const FEATURES = [
   { icon: 'phone', t: 'Guardan tu número en un toque', d: 'Quien toca tu funda pulsa «Guardar contacto» y tu teléfono, tu foto y tus redes entran en su agenda del móvil.' },
   { icon: 'scan', t: 'Os guardáis los dos', d: 'Escanea su tarjeta o deja que escanee la tuya: quedáis conectados al momento, sin pasaros el número.' },
   { icon: 'chat', t: 'Un chat que dura una noche', d: 'Escribíos mientras dura la fiesta. Unas horas después se cierra y se borra todo, fotos incluidas.' },
-  { icon: 'cards', t: 'La Ruleta para romper el hielo', d: 'Preguntas, confesiones, retos tontos y una foto juntos. Un móvil, dos personas, y nada es obligatorio.' },
+  { icon: 'cards', t: 'La Ruleta, un poco picante', d: 'Nada más guardaros, girad: verdades, retos y cosas al oído para romper el hielo. Y una foto juntos que se queda en su ficha.' },
+  { icon: 'trophy', t: 'Liga con tus amigos', d: 'Cada mes, un ranking de quién ha conocido a más gente. Solo se ven los totales, nunca a quién.' },
+  { icon: 'card', t: 'Una tarjeta que es solo tuya', d: 'Elige tema, fondo, letra y pegatina. Ninguna tarjeta se parece a otra.' },
   { icon: 'pause', t: 'Pausa cuando quieras', d: 'Un botón y tu funda, tu QR y tu enlace dejan de mostrar nada. Solo un aviso de que estás en pausa.' },
 ] as const;
 

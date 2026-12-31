@@ -5,21 +5,26 @@ import { Ruleta, type Partner } from './Ruleta';
 
 export const metadata: Metadata = { title: 'La Ruleta' };
 
-export default async function RuletaPage({ searchParams }: { searchParams: Promise<{ con?: string }> }) {
+type Row = { id: string; name: string; linked_profile_id: string | null; card: { photoUrl?: string | null } | null };
+
+/** La Ruleta: el reto para los dos justo después de guardaros. Se abre con esa persona ya elegida. */
+export default async function RuletaPage({ searchParams }: { searchParams: Promise<{ c?: string; con?: string }> }) {
   await requireProfile('/ruleta');
-  const { con } = await searchParams;
+  const { c, con } = await searchParams;
   const supabase = await createClient();
-  const { data: conn } = await supabase.rpc('my_connections');
-  const ids = ((conn ?? []) as { profile_id: string }[]).map((r) => r.profile_id);
-  const { data: cs } = ids.length
-    ? await supabase.from('contacts').select('name,linked_profile_id,card').in('linked_profile_id', ids).order('created_at', { ascending: false }).limit(30)
-    : { data: [] };
-  const people: Partner[] = ((cs ?? []) as { name: string; linked_profile_id: string; card: { photoUrl?: string | null } | null }[]).map((c) => ({
-    id: c.linked_profile_id,
-    name: c.name,
-    photo: c.card?.photoUrl ?? null,
+  const [{ data: cs }, { data: conn }] = await Promise.all([
+    supabase.from('contacts').select('id,name,linked_profile_id,card').not('linked_profile_id', 'is', null).order('created_at', { ascending: false }).limit(30),
+    supabase.rpc('my_connections'),
+  ]);
+  const connected = new Set(((conn ?? []) as { profile_id: string }[]).map((r) => r.profile_id));
+  const people: Partner[] = ((cs ?? []) as Row[]).map((r) => ({
+    id: r.linked_profile_id!,
+    contactId: r.id,
+    name: r.name,
+    photo: r.card?.photoUrl ?? null,
+    connected: connected.has(r.linked_profile_id!),
   }));
-  const initial = people.find((p) => p.id === con) ?? null;
+  const initial = people.find((p) => p.contactId === c || p.id === con) ?? people[0] ?? null;
   return (
     <div className="adwrap">
       <Ruleta people={people} initial={initial} />

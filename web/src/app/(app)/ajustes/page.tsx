@@ -38,7 +38,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Link href="/editor"><Icon name="user" /><span>Editar perfil</span></Link>
         <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
         <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
-        <Link href="/ruleta"><Icon name="cards" /><span>La Ruleta</span></Link>
+        <Link href="/recuerdos"><Icon name="image" /><span>Fotos juntos</span></Link>
       </div>
       {reset && <p className="notice" style={{ marginBottom: 16 }}>Has entrado con un código. Crea tu contraseña nueva en «Contraseña».</p>}
       <div className="grid2" style={{ alignItems: 'start' }}>

@@ -5,16 +5,13 @@ import { ProfileView } from '@/components/ProfileView';
 import { Logo } from '@/components/Logo';
 import { getMyProfile, getUserId } from '@/lib/dal';
 import { TURNSTILE_SITE_KEY } from '@/lib/env';
-import { activeView, VIEW_LABEL } from '@/lib/profile';
+import { activeView } from '@/lib/profile';
 import { PausedCard } from '@/components/PausedCard';
 import { resolveProfile } from '@/lib/public-profile';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { verifyTapToken } from '@/lib/tokens';
 import { PublicActions, ReportButton, type Viewer } from './PublicActions';
-import { InterestButton } from '@/components/InterestButton';
-import { Icon } from '@/components/Icon';
-import { interestWith, type InterestState } from '@/lib/interest';
 
 type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string; guardar?: string; intercambiar?: string }> };
 
@@ -51,13 +48,10 @@ export default async function PublicProfilePage({ params, searchParams }: Params
   const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', myView: activeView(me), name: me.display_name || me.handle };
 
   let saved: { id: string; since: string } | null = null;
-  let interest: InterestState | null = null;
   if (me && !isOwner) {
     const supabase = await createClient();
     const { data } = await supabase.from('contacts').select('id, created_at').eq('linked_profile_id', row.id).maybeSingle();
     saved = data ? { id: data.id as string, since: data.created_at as string } : null;
-    const savedId = saved?.id;
-    if (savedId && view === 'night') interest = await interestWith(supabase, row.id);
   }
 
   if (!isOwner && row.visit_counter) {
@@ -75,13 +69,11 @@ export default async function PublicProfilePage({ params, searchParams }: Params
         <Logo />
         {isOwner && <Link className="btn sm sec" href="/editor">Editar</Link>}
       </div>
-      {isOwner && (
+      {isOwner && row.paused && (
         <div className="ppbar" style={{ paddingTop: 0 }}>
           {row.paused ? (
             <span className="notice warn" style={{ width: '100%' }}>Tu Vayro está en pausa: quien toque tu funda o abra este enlace solo ve un aviso. <Link href="/panel">Reactivar</Link></span>
-          ) : (
-            <span>Esto es lo que ve ahora quien toca tu funda: modo {VIEW_LABEL[view]}.</span>
-          )}
+          ) : null}
         </div>
       )}
       <ProfileView
@@ -91,6 +83,7 @@ export default async function PublicProfilePage({ params, searchParams }: Params
             <PublicActions
               handle={row.handle}
               firstName={firstName}
+              name={pub.name || row.handle}
               view={view}
               viewer={viewer}
               saved={saved}
@@ -105,28 +98,11 @@ export default async function PublicProfilePage({ params, searchParams }: Params
           )
         }
       />
-      {!isOwner && view === 'night' && (
-        <div className="ppint">
-          {saved && interest ? (
-            <InterestButton contactId={saved.id} name={pub.name || row.handle} initial={interest} />
-          ) : (
-            <Link className="interest tease" href={me ? `/@${row.handle}?intercambiar=1` : `/login?next=${encodeURIComponent(`/@${row.handle}?intercambiar=1`)}`}>
-              <span className="int-ic" aria-hidden><Icon name="heart" /></span>
-              <span className="int-t">
-                <b>¿Te gustaría volver a ver a {firstName}?</b>
-                <span>{me ? 'Intercambiad las tarjetas y márcalo en privado.' : 'Crea tu Vayro gratis, intercambiad las tarjetas y márcalo en privado.'} {firstName} solo se entera si también quiere volver a verte.</span>
-              </span>
-              <Icon name="chev" />
-            </Link>
-          )}
+      {!isOwner && (
+        <div className="ppfoot">
+          <ReportButton handle={row.handle} />
         </div>
       )}
-      <div className="ppfoot">
-        <p>Nadie sabe que has abierto esta tarjeta. Vayro no registra quién la ve.</p>
-        <p style={{ marginTop: 6 }}>
-          <Link href="/">Crea tu tarjeta Vayro gratis</Link> · <ReportButton handle={row.handle} />
-        </p>
-      </div>
     </main>
   );
 }

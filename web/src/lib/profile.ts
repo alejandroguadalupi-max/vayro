@@ -1,5 +1,6 @@
 // Lógica de dominio del perfil. Sin dependencias de servidor: la usan tanto las páginas
 // del servidor como la vista previa del editor en el navegador.
+import { asStyle, type CardStyle } from './cardstyle';
 
 export const VIEWS = ['night', 'business'] as const;
 export type View = (typeof VIEWS)[number];
@@ -88,6 +89,8 @@ export type ProfileRow = {
   visit_counter: boolean;
   categories: string[];
   paused: boolean;
+  /** Estilo de la tarjeta (tema, fondo, letra, pegatina). Puede faltar si la base de datos aún no lo tiene. */
+  card_style?: unknown;
   created_at?: string;
   updated_at?: string;
 };
@@ -206,6 +209,8 @@ export type PublicProfile = {
   contact: PublicLink[];
   /** Juego «¿Cuánto coincidimos?» (solo en Night). */
   game: GamePair[];
+  /** Cómo se ve la tarjeta. Las tarjetas guardadas antes no lo traen: usa asStyle(). */
+  style?: CardStyle;
 };
 
 const clean = (s: string | undefined | null) => (s ?? '').trim();
@@ -266,6 +271,7 @@ export function toPublic(p: ProfileRow, view: View): PublicProfile {
     opps: v.opps && (p.offers?.length || p.seeks?.length) ? { offers: p.offers ?? [], seeks: p.seeks ?? [] } : null,
     contact: v.contact ? contactLinks : [],
     game: view === 'night' ? (p.game ?? []).filter((g) => clean(g.a) && clean(g.b) && g.pick !== null).slice(0, 8) : [],
+    style: asStyle(p.card_style),
   };
 }
 

@@ -1,9 +1,9 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 
 /** Tarjeta con inclinación 3D y brillo holográfico que sigue al dedo o al ratón. */
-export function TiltCard({ className, label, children }: { className: string; label?: string; children: ReactNode }) {
+export function TiltCard({ className, label, children, style, data }: { className: string; label?: string; children: ReactNode; style?: CSSProperties; data?: Record<string, string> }) {
   const ref = useRef<HTMLElement>(null);
   const move = (x: number, y: number) => {
     const el = ref.current;
@@ -27,6 +27,8 @@ export function TiltCard({ className, label, children }: { className: string; la
       ref={ref}
       className={`tilt ${className}`}
       aria-label={label}
+      style={style}
+      {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       onPointerMove={(e) => move(e.clientX, e.clientY)}
       onPointerLeave={reset}
       onPointerCancel={reset}

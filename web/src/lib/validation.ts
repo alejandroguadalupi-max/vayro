@@ -63,6 +63,8 @@ export const profileEditSchema = z.object({
   seeks: chipList(12, 60),
   contact: z.object({ email: emailOrEmpty.optional().default(''), whatsapp: phone.optional().default(''), phone: phone.optional().default('') }),
   visibility: z.object({ social: blockVis, business: blockVis }),
+  // Se valida de verdad con asStyle() al guardar.
+  card_style: z.object({ theme: z.string().max(20), pattern: z.string().max(20), font: z.string().max(20), sticker: z.string().max(16) }).optional(),
 });
 export type ProfileEdit = z.infer<typeof profileEditSchema>;
 

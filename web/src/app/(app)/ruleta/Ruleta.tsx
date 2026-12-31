@@ -1,14 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { startTransition, useActionState, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
-import { shrinkImage } from '@/lib/image-client';
 import { pickPrompt, SEG_ANGLE, SEGMENTS, spinTo, type Segment } from '@/lib/ruleta';
-import { createMemory, type MemoryState } from '../recuerdos/actions';
+import { PhotoTogether } from '@/components/PhotoTogether';
 
-export type Partner = { id: string; name: string; photo: string | null };
+export type Partner = { id: string; contactId: string; name: string; photo: string | null; connected: boolean };
 
 const R = 150; // radio de la ruleta (viewBox 300×300)
 
@@ -43,70 +42,6 @@ function Wheel({ angle, spinning, onEnd }: { angle: number; spinning: boolean; o
         <circle cx={R} cy={R} r="30" fill="#070507" stroke="#c9ccd355" strokeWidth="2" />
       </svg>
       <span className="rl-hub" aria-hidden>VAYRO</span>
-    </div>
-  );
-}
-
-/** Foto juntos: se saca con la cámara y, si jugáis con una conexión, se guarda como recuerdo (tiene que aceptarla). */
-function PhotoTogether({ partner, prompt }: { partner: Partner | null; prompt: string }) {
-  const [s, action, pending] = useActionState<MemoryState, FormData>(createMemory, {});
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const first = partner?.name.split(' ')[0];
-
-  if (s.ok) return <p className="rl-ok"><Icon name="check" /> Guardada en vuestros recuerdos. {first} tiene que aceptarla para que se comparta.</p>;
-  return (
-    <div className="rl-photo">
-      {preview ? (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="Vuestra foto" />
-          {partner ? (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const fd = new FormData();
-                fd.set('partner', partner.id);
-                fd.set('title', 'Foto juntos · La Ruleta');
-                fd.set('note', prompt);
-                if (photo) fd.set('photo', await shrinkImage(photo).catch(() => photo));
-                startTransition(() => action(fd));
-              }}
-            >
-              <label className="rl-consent">
-                <input type="checkbox" required />
-                <span>{first} está de acuerdo con guardar esta foto.</span>
-              </label>
-              {s.error && <p className="ad-err">{s.error}</p>}
-              <div className="ad-actions">
-                <button className="ad-btn" type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar en recuerdos'}</button>
-                <button className="ad-ghost" type="button" onClick={() => { setPhoto(null); setPreview(null); }}>Repetir</button>
-              </div>
-            </form>
-          ) : (
-            <div className="ad-actions">
-              <a className="ad-btn" href={preview} download="vayro-foto-juntos.jpg">Guardar en el móvil</a>
-              <button className="ad-ghost" type="button" onClick={() => { setPhoto(null); setPreview(null); }}>Repetir</button>
-            </div>
-          )}
-        </>
-      ) : (
-        <label className="ad-btn rl-cam">
-          <Icon name="camera" />Sacar la foto
-          <input
-            type="file"
-            accept="image/*"
-            capture="user"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              setPhoto(f);
-              setPreview(URL.createObjectURL(f));
-            }}
-          />
-        </label>
-      )}
     </div>
   );
 }
@@ -157,6 +92,7 @@ export function Ruleta({ people, initial }: { people: Partner[]; initial: Partne
   return (
     <div className="ad rl">
       <header className="ad-top">
+        <Link className="ad-ghost rl-back" href={partner ? `/contactos/${partner.contactId}` : '/contactos'} aria-label="Volver"><Icon name="back" /></Link>
         <span className="ad-brand">VAYRO <b>LA RULETA</b></span>
         <button type="button" className="ad-ghost rl-with" onClick={() => setPicking((x) => !x)} aria-expanded={picking}>
           {partner ? <><Avatar name={partner.name} photoUrl={partner.photo} />Con {first}</> : <>¿Con quién?</>}
@@ -165,11 +101,8 @@ export function Ruleta({ people, initial }: { people: Partner[]; initial: Partne
 
       {picking && (
         <div className="rl-pick">
-          <p className="ad-p2">Juega con quien tengas al lado. Si es una de tus conexiones, la foto juntos se puede guardar en vuestros recuerdos.</p>
+          <p className="ad-p2">{people.length ? '¿Con quién estás ahora?' : 'Primero guardaos: escanea su tarjeta o que escanee la tuya.'}</p>
           <div className="rl-people">
-            <button type="button" className={`rl-person ${!partner ? 'on' : ''}`} onClick={() => { setPartner(null); setPicking(false); }}>
-              <span className="av md rl-new">+</span><span>Alguien nuevo</span>
-            </button>
             {people.map((p) => (
               <button key={p.id} type="button" className={`rl-person ${partner?.id === p.id ? 'on' : ''}`} onClick={() => { setPartner(p); setPicking(false); }}>
                 <Avatar name={p.name} photoUrl={p.photo} size="md" /><span>{p.name.split(' ')[0]}</span>
@@ -181,8 +114,8 @@ export function Ruleta({ people, initial }: { people: Partner[]; initial: Partne
 
       {round === 0 && !spinning && (
         <div className="rl-intro">
-          <h1 className="ad-h">Gira y rompe el hielo</h1>
-          <p className="ad-p2">Un móvil, dos personas. Preguntas, confesiones, retos tontos y una foto juntos. Si algo no os apetece, se pasa y ya.</p>
+          <h1 className="ad-h">{first ? `${first} y tú. Gira.` : 'Gira si te atreves'}</h1>
+          <p className="ad-p2">Verdades, retos, cosas al oído y una foto juntos. Un poco de picante para romper el hielo. Si algo no os apetece, se pasa y se gira otra vez.</p>
         </div>
       )}
 
@@ -193,7 +126,7 @@ export function Ruleta({ people, initial }: { people: Partner[]; initial: Partne
           <span className="rl-cat">{seg.emoji} {seg.label}</span>
           <h2>{prompt}</h2>
           <p className="rl-hint">{seg.hint}</p>
-          {seg.id === 'foto' && <PhotoTogether key={round} partner={partner} prompt={prompt} />}
+          {seg.id === 'foto' && partner && <div className="rl-photo"><PhotoTogether key={round} partner={partner} note={prompt} title="Foto juntos · La Ruleta" cta="Sacar la foto" /></div>}
           <div className="ad-actions">
             <button type="button" className="ad-btn" onClick={spin}>Girar otra vez</button>
             <button type="button" className="ad-ghost" onClick={another}>Otra de {seg.label.toLowerCase()}</button>
@@ -206,7 +139,7 @@ export function Ruleta({ people, initial }: { people: Partner[]; initial: Partne
       )}
 
       {partner && round > 0 && (
-        <p className="rl-foot"><Link href="/chats">¿Os ha gustado? Seguid hablando por el chat</Link></p>
+        <p className="rl-foot"><Link href={`/contactos/${partner.contactId}`}>Ir a la ficha de {first}</Link></p>
       )}
     </div>
   );

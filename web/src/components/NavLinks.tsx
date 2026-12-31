@@ -15,7 +15,7 @@ const NAV: Record<View, Item[]> = {
     { href: '/contactos', label: 'Personas', icon: 'people' },
     { href: '/qr', label: 'Tarjeta', icon: 'qr', main: true },
     { href: '/chats', label: 'Chats', icon: 'chat', badge: 'chats' },
-    { href: '/ruleta', label: 'Ruleta', icon: 'cards' },
+    { href: '/liga', label: 'Liga', icon: 'trophy' },
   ],
   business: [
     { href: '/panel', label: 'Inicio', icon: 'home' },
@@ -51,8 +51,8 @@ export function NavLinks({ view }: { view: View }) {
 
 export function TabBar({ view }: { view: View }) {
   const path = usePathname();
-  // En una conversación o una partida, la barra estorba: fuera.
-  if (/^\/chats\/[^/]+/.test(path)) return null;
+  // En una conversación o en la ruleta, la barra estorba: fuera.
+  if (/^\/chats\/[^/]+/.test(path) || path === '/ruleta') return null;
   return (
     <nav className="tabs" aria-label="Navegación">
       {NAV[view].map((l) => (

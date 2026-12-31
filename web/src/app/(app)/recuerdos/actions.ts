@@ -46,6 +46,7 @@ export async function createMemory(_p: MemoryState, fd: FormData): Promise<Memor
     href: '/recuerdos',
   });
   revalidatePath('/recuerdos');
+  revalidatePath('/contactos/[id]', 'page');
   return { ok: true };
 }
 

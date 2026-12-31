@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
+import { ContactName } from '@/components/ContactName';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { Submit } from '@/components/Submit';
@@ -17,6 +18,8 @@ export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'me
 type Props = {
   handle: string;
   firstName: string;
+  /** Nombre completo que muestra su tarjeta (para proponerlo al guardarla). */
+  name: string;
   view: View;
   viewer: Viewer;
   /** Ya está en tu agenda: no se puede volver a guardar ni enviar. */
@@ -91,8 +94,12 @@ function Exchange({ p, viewer }: { p: Props; viewer: Extract<Viewer, { kind: 'me
       <div className={`xdone ${s.already ? 'already' : ''}`} role="status">
         <span className="xdone-ic"><Icon name={s.already ? 'people' : 'check'} /></span>
         <p className="xdone-t">{s.message}</p>
+        {s.contactId && !s.already && <ContactName id={s.contactId} initial={p.name} ask as="b" />}
         {s.contactId && (
-          <Link className="btn sec wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Añadir dónde os conocisteis'}<Icon name="chev" /></Link>
+          <div className="xdone-go">
+            <Link className="btn acc wide" href={`/ruleta?c=${s.contactId}`}>😈 Girad la ruleta</Link>
+            <Link className="btn sec wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Ir a su ficha'}<Icon name="chev" /></Link>
+          </div>
         )}
       </div>
     );
@@ -112,9 +119,6 @@ function Exchange({ p, viewer }: { p: Props; viewer: Extract<Viewer, { kind: 'me
       <form ref={form} action={action} className="xform">
         {fields('')}
         <Submit className="btn acc wide xbtn" pendingText="Intercambiando…"><Icon name="send" />Intercambiar tarjetas</Submit>
-        <p className="small mute" style={{ textAlign: 'center' }}>
-          Se guarda en tu agenda{p.canSend ? <> y le llega tu tarjeta <b>{VIEW_LABEL[viewer.myView]}</b></> : ''}. Sin rellenar nada.
-        </p>
         {s.error && <p className="formerr" role="alert">{s.error}</p>}
       </form>
       {ask !== null && (
@@ -154,7 +158,10 @@ export function PublicActions(p: Props) {
           {p.scanned ? 'Ya habías guardado a ' : 'Ya tienes a '}<b>{p.firstName}</b> en tu agenda
           <span className="small mute" style={{ display: 'block', marginTop: 2 }}>Desde el {new Date(p.saved.since).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}</span>
         </p>
-        <Link className="btn sec wide" href={`/contactos/${p.saved.id}`}>Ver su ficha<Icon name="chev" /></Link>
+        <div className="xdone-go">
+          <Link className="btn acc wide" href={`/ruleta?c=${p.saved.id}`}>😈 Girad la ruleta</Link>
+          <Link className="btn sec wide" href={`/contactos/${p.saved.id}`}>Ver su ficha<Icon name="chev" /></Link>
+        </div>
       </div>
     );
   }

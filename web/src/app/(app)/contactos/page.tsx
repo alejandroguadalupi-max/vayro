@@ -5,27 +5,32 @@ import { Icon } from '@/components/Icon';
 import { Submit } from '@/components/Submit';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
-import { dayDiff, localDate, matchesQuery, relativeDay, type ContactRow } from '@/lib/contacts';
+import { dayDiff, localDate, normText, relativeDay, type ContactRow } from '@/lib/contacts';
 import { acceptRequest, blockRequest, ignoreRequest } from '../actions';
 
 export const metadata: Metadata = { title: 'Contactos' };
 
 type Req = { id: string; kind: 'lite' | 'tap'; view: string | null; name: string; instagram: string; phone: string; message: string; created_at: string };
 
-export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+type Li = Pick<ContactRow, 'id' | 'name' | 'met_on' | 'note'> & { photo: string | null };
+
+export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; bloqueado?: string }> }) {
   const me = await requireProfile('/contactos');
-  const q = (await searchParams).q ?? '';
+  const sp = await searchParams;
+  const q = sp.q ?? '';
   const supabase = await createClient();
   const [{ data, error }, reqs] = await Promise.all([
-    supabase.from('contacts').select('*').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000),
+    // Solo lo que pinta la lista: sin la tarjeta entera de cada persona (pesa mucho con cientos).
+    supabase.from('contacts').select('id,name,met_on,note,photo:card->>photoUrl').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000),
     supabase.from('exchange_requests').select('id,kind,view,name,instagram,phone,message,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(30),
   ]);
   if (error) throw new Error('No se pudo cargar la agenda.');
-  const all = (data ?? []) as ContactRow[];
+  const all = (data ?? []) as Li[];
   const requests = (reqs.data ?? []) as Req[];
   const today = localDate(me.timezone);
-  const list = all.filter((c) => matchesQuery(c, q));
-  const groups: [string, ContactRow[]][] = [
+  const nq = normText(q.trim());
+  const list = nq ? all.filter((c) => normText(`${c.name} ${c.note}`).includes(nq)) : all;
+  const groups: [string, Li[]][] = [
     ['Esta semana', list.filter((c) => dayDiff(c.met_on, today) >= -7)],
     ['Este mes', list.filter((c) => dayDiff(c.met_on, today) < -7 && dayDiff(c.met_on, today) >= -31)],
     ['Antes', list.filter((c) => dayDiff(c.met_on, today) < -31)],
@@ -40,6 +45,8 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         </div>
         <Link className="btn sec sm" href="/escanear"><Icon name="scan" />Escanear</Link>
       </div>
+
+      {sp.bloqueado === '1' && <p className="notice" style={{ marginBottom: 14 }}>Bloqueado. No volverá a aparecer ni podrá enviarte su tarjeta. Puedes desbloquear en Ajustes.</p>}
 
       {requests.length > 0 && (
         <section className="reqs" aria-label="Solicitudes">
@@ -98,7 +105,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                   {g.map((c) => {
                     return (
                       <Link className="li" key={c.id} href={`/contactos/${c.id}`} style={{ textDecoration: 'none' }}>
-                        <Avatar name={c.name} photoUrl={c.card?.photoUrl ?? null} />
+                        <Avatar name={c.name} photoUrl={c.photo ?? null} />
                         <span className="t"><b>{c.name}</b><span>{relativeDay(c.met_on, today)}</span></span>
                         <Icon name="chev" />
                       </Link>

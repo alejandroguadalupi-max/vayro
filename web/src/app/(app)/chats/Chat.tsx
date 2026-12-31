@@ -5,8 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'rea
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { shrinkImage } from '@/lib/image-client';
-import { useLive } from '@/lib/live';
-import { chatSnapshot, chatTyping, sendMessage, type ChatMsg, type ChatSnapshot } from './actions';
+import { PhotoTogether } from '@/components/PhotoTogether';
+import { Sheet } from '@/components/Sheet';
+import { createClient } from '@/lib/supabase/client';
+import { chatPhotoUrls, chatSnapshot, sendMessage, type ChatMsg, type ChatSnapshot } from './actions';
 
 type Pending = ChatMsg & { pending: true; failed?: boolean };
 
@@ -22,45 +24,154 @@ function left(expires: string | null, now: number) {
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const GAP = 20 * 60_000; // hora entre mensajes separados por más de 20 min
 const GROUP = 2 * 60_000; // burbujas agrupadas si llegan seguidas
+const SEND_ERR: Record<string, string> = { closed: 'La noche ha terminado: este chat ya está cerrado.', rate_limited: 'Vas muy rápido. Espera unos segundos.', not_connected: 'Ya no estáis conectados.' };
 
-export function Chat({ chatId, name, photo, otherId, contactId, initial }: { chatId: string; name: string; photo: string | null; otherId: string; contactId: string | null; initial: ChatSnapshot }) {
+type Row = { id: string; sender_id: string; body: string; photo_path: string | null; created_at: string };
+const SELECT = 'id,sender_id,body,photo_path,created_at';
+
+/**
+ * El chat habla directamente con la base de datos desde el móvil (sin pasar por el servidor de la web):
+ * los mensajes llegan al instante por tiempo real y se envían en una sola petición.
+ */
+export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: { chatId: string; me: string; name: string; photo: string | null; otherId: string; contactId: string | null; initial: ChatSnapshot }) {
   const [s, setS] = useState(initial);
   const [mine, setMine] = useState<Pending[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [zoom, setZoom] = useState<string | null>(null);
+  const [snap, setSnap] = useState(false);
   const [, start] = useTransition();
+  const sb = useRef<ReturnType<typeof createClient> | null>(null);
+  const photoUrls = useRef(new Map<string, string>());
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const lastTyping = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const { chatsTick } = useLive();
   const closed = s.closed || (!!s.expires_at && new Date(s.expires_at).getTime() <= now);
   const first = name.split(' ')[0];
 
+  const db = () => (sb.current ??= createClient());
+
+  /** Filas de la base de datos → mensajes (pide las URLs de las fotos nuevas, que son pocas). */
+  const toMsgs = async (rows: Row[]): Promise<ChatMsg[]> => {
+    const need = rows.map((r) => r.photo_path).filter((p): p is string => !!p && !photoUrls.current.has(p));
+    if (need.length) {
+      const got = await chatPhotoUrls(chatId, need).catch(() => ({}) as Record<string, string>);
+      for (const [k, v] of Object.entries(got)) photoUrls.current.set(k, v);
+    }
+    return rows.map((r) => ({ id: r.id, mine: r.sender_id === me, body: r.body, photo: r.photo_path ? photoUrls.current.get(r.photo_path) ?? null : null, at: r.created_at }));
+  };
+
+  const merge = (incoming: ChatMsg[]) =>
+    setS((cur) => {
+      const byId = new Map(cur.messages.map((m) => [m.id, m]));
+      for (const m of incoming) byId.set(m.id, { ...byId.get(m.id), ...m, photo: m.photo ?? byId.get(m.id)?.photo ?? null });
+      return { ...cur, messages: [...byId.values()].sort((a, b) => a.at.localeCompare(b.at)) };
+    });
+
+  /** Estado completo, directo de la base de datos. Si algo falla, lo pide al servidor como antes. */
   const refresh = async () => {
-    const n = await chatSnapshot(chatId);
-    if (n) setS(n);
+    try {
+      const c = db();
+      const [msgs, chat, peer] = await Promise.all([
+        c.from('chat_messages').select(SELECT).eq('chat_id', chatId).order('created_at').limit(500),
+        c.from('chats').select('opened_at,expires_at').eq('id', chatId).maybeSingle(),
+        c.rpc('chat_peer', { p_chat: chatId }),
+      ]);
+      if (msgs.error || chat.error || !chat.data) throw new Error('fallback');
+      const p = (peer.data as { other_read_at: string | null; other_typing: boolean }[] | null)?.[0] ?? null;
+      const messages = await toMsgs((msgs.data ?? []) as Row[]);
+      const exp = chat.data.expires_at as string | null;
+      const closed = !!exp && new Date(exp).getTime() <= Date.now();
+      setS({ messages, opened_at: chat.data.opened_at as string | null, expires_at: exp, closed, seen_at: p?.other_read_at ?? null, typing: !closed && !!p?.other_typing });
+    } catch {
+      const n = await chatSnapshot(chatId).catch(() => null);
+      if (n) setS(n);
+    }
   };
   const refreshRef = useRef(refresh);
   useEffect(() => {
     refreshRef.current = refresh;
   });
 
-  // Mensajes nuevos: cada 2,5 s con la conversación a la vista, y al instante si llega un aviso en tiempo real.
+  /** Solo «Visto» y «escribiendo»: una consulta mínima. */
+  const peek = async () => {
+    const { data } = await db().rpc('chat_peer', { p_chat: chatId });
+    const p = (data as { other_read_at: string | null; other_typing: boolean }[] | null)?.[0];
+    if (p) setS((cur) => ({ ...cur, seen_at: p.other_read_at, typing: !cur.closed && p.other_typing }));
+  };
+  const markRead = () => {
+    if (document.visibilityState === 'visible') db().rpc('chat_read', { p_chat: chatId }).then(() => {}, () => {});
+  };
+
+  // Tiempo real: cada mensaje nuevo entra al instante, sin esperar a ninguna consulta.
   useEffect(() => {
     if (closed) return;
+    let alive = true;
+    let off = () => {};
+    (async () => {
+      const c = db();
+      const { data } = await c.auth.getSession();
+      if (!alive || !data.session) return;
+      c.realtime.setAuth(data.session.access_token);
+      const ch = c
+        .channel(`chat-${chatId}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `chat_id=eq.${chatId}` }, async (e) => {
+          const row = e.new as Row;
+          if (row.sender_id === me && !row.photo_path) {
+            // Mi propio mensaje llega por aquí antes que la respuesta: quito su copia provisional.
+            setMine((xs) => {
+              const i = xs.findIndex((x) => !x.failed && !x.photo && x.body === row.body);
+              return i < 0 ? xs : xs.filter((_, k) => k !== i);
+            });
+          }
+          merge(await toMsgs([row]));
+          if (row.sender_id !== me) {
+            setS((cur) => ({ ...cur, typing: false }));
+            markRead();
+          }
+        })
+        .subscribe((st) => {
+          // Al (re)conectar, nos ponemos al día por si se perdió algo.
+          if (st === 'SUBSCRIBED') refreshRef.current();
+        });
+      off = () => {
+        c.removeChannel(ch);
+      };
+    })().catch(() => {});
+    return () => {
+      alive = false;
+      off();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, closed]);
+
+  // «Escribiendo» y «Visto» cada 2,5 s; la conversación entera cada 20 s por si falla el tiempo real.
+  useEffect(() => {
+    if (closed) return;
+    markRead();
+    let n = 0;
     const t = window.setInterval(() => {
       setNow(Date.now());
-      if (document.visibilityState === 'visible') refreshRef.current();
+      if (document.visibilityState !== 'visible') return;
+      if (++n % 8 === 0) refreshRef.current();
+      else peek().catch(() => {});
     }, 2500);
-    return () => window.clearInterval(t);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        refreshRef.current();
+        markRead();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closed]);
-  useEffect(() => {
-    if (chatsTick) refreshRef.current();
-  }, [chatsTick]);
 
   const all: (ChatMsg | Pending)[] = [...s.messages, ...mine];
   const lastMine = [...s.messages].reverse().find((m) => m.mine);
@@ -81,17 +192,32 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
     stick.current = true;
     setErr('');
     navigator.vibrate?.(8);
+    const fail = (msg: string) => {
+      setErr(msg);
+      setMine((xs) => xs.map((x) => (x.id === tmp.id ? { ...x, failed: true } : x)));
+      if (!photoFile) setText(body);
+    };
+    const firstMsg = !s.opened_at;
+    if (!photoFile) {
+      // Texto: una sola petición directa a la base de datos.
+      db()
+        .rpc('chat_send', { p_chat: chatId, p_body: body, p_photo: null })
+        .then(({ data, error }) => {
+          if (error) return fail(Object.entries(SEND_ERR).find(([k]) => error.message.includes(k))?.[1] ?? 'No se pudo enviar.');
+          setMine((xs) => xs.filter((x) => x.id !== tmp.id));
+          merge([{ id: data as string, mine: true, body, photo: null, at: tmp.at }]);
+          if (firstMsg) refreshRef.current(); // el primer mensaje abre el chat y pone la hora de cierre
+        }, () => fail('Sin conexión. Inténtalo de nuevo.'));
+      return;
+    }
     start(async () => {
       const fd = new FormData();
       fd.set('chat', chatId);
       fd.set('body', body);
-      if (photoFile) fd.set('photo', await shrinkImage(photoFile).catch(() => photoFile));
-      const r = await sendMessage(fd);
-      if (r.error) {
-        setErr(r.error);
-        setMine((xs) => xs.map((x) => (x.id === tmp.id ? { ...x, failed: true } : x)));
-        if (!photoFile) setText(body);
-      } else {
+      fd.set('photo', await shrinkImage(photoFile).catch(() => photoFile));
+      const r = await sendMessage(fd).catch(() => ({ error: 'Sin conexión.', snapshot: null }));
+      if (r.error) fail(r.error);
+      else {
         if (r.snapshot) setS(r.snapshot);
         setMine((xs) => xs.filter((x) => x.id !== tmp.id));
         if (tmp.photo) URL.revokeObjectURL(tmp.photo);
@@ -104,7 +230,7 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
     const t = Date.now();
     if (v && t - lastTyping.current > 3000) {
       lastTyping.current = t;
-      chatTyping(chatId).catch(() => {});
+      db().rpc('chat_typing', { p_chat: chatId }).then(() => {}, () => {});
     }
   };
 
@@ -125,7 +251,7 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
           </span>
         </Link>
         {!closed && (
-          <Link className="icobtn ig-ad" href={`/ruleta?con=${otherId}`} aria-label={`Jugar a La Ruleta con ${first}`} title="La Ruleta"><Icon name="cards" /></Link>
+          <button type="button" className="icobtn ig-ad" onClick={() => setSnap(true)} aria-label={`Foto juntos con ${first}`} title="Foto juntos"><Icon name="camera" /></button>
         )}
       </header>
       {!closed && (
@@ -133,9 +259,10 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
           <Icon name="clock" size={15} />
           <span>
             {timer
-              ? <>Este chat se cierra en <b>{timer}</b> y se borra todo.{urgent ? ' Si queréis seguir hablando, pasaos el Instagram o el número.' : ''}</>
+              ? <>Este chat se cierra en <b>{timer}</b> y se borra todo.{urgent ? ' Aprovechad mientras estéis cerca.' : ''}</>
               : <>Este chat se cierra <b>unas horas después del primer mensaje</b> y se borra todo.</>}
           </span>
+          <button type="button" className="ig-snap" onClick={() => setSnap(true)}>📸 Foto juntos</button>
         </div>
       )}
 
@@ -153,7 +280,7 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
           <p>
             {closed
               ? 'La noche terminó: el chat se cerró y se borró, como estaba previsto. Seguís conectados en vuestra agenda.'
-              : 'Chat de una sola noche. Dura entre 2 y 4 horas desde el primer mensaje y después se borra todo, fotos incluidas.'}
+              : 'Chat de una sola noche: dura unas horas y después se borra todo. Si estáis cerca, sacaos una foto juntos: se queda guardada en su ficha.'}
           </p>
         </div>
 
@@ -226,6 +353,13 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
             <button type="button" className="icobtn" aria-label="Elegir una foto" onClick={() => file.current?.click()}><Icon name="image" /></button>
           )}
         </form>
+      )}
+
+      {snap && (
+        <Sheet title={`Foto juntos con ${first}`} onClose={() => setSnap(false)}>
+          <p className="mute" style={{ marginBottom: 14 }}>El chat se borra, la foto no: se guarda en la ficha de {first} y en vuestros recuerdos. {first} tiene que aceptarla.</p>
+          <PhotoTogether partner={{ id: otherId, name, connected: true }} title="Foto juntos" />
+        </Sheet>
       )}
 
       {zoom && (

@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client';
 import { NIGHT_HIDDEN, NIGHT_ONLY, SOCIAL_NETWORKS, taglineFor, toPublic, VIEW_LABEL, VIEWS, VIS_KEY, type BlockKey, type ProfileRow, type View } from '@/lib/profile';
 import { COVER_COLORS, PHRASES, SEEKING_OPTIONS } from '@/lib/phrases';
 import type { ProfileEdit } from '@/lib/validation';
+import { asStyle, CARD_FONTS, CARD_PATTERNS, CARD_STICKERS, CARD_THEMES, type CardStyle } from '@/lib/cardstyle';
 import { saveProfile } from './actions';
 
 function pickEditable(p: ProfileRow): ProfileEdit {
@@ -32,6 +33,7 @@ function pickEditable(p: ProfileRow): ProfileEdit {
     seeks: p.seeks ?? [],
     contact: { email: '', whatsapp: '', phone: '', ...p.contact },
     visibility: p.visibility,
+    card_style: asStyle(p.card_style),
   };
 }
 
@@ -63,6 +65,52 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
       {children}
       {hint && <p className="hint">{hint}</p>}
     </label>
+  );
+}
+
+const FONT_VAR: Record<string, string> = { moderna: 'var(--ft)', elegante: 'var(--f-serif)', redonda: 'var(--f-round)', maquina: 'var(--f-mono)', mano: 'var(--f-hand)' };
+
+/** Tema, fondo, letra y pegatina: para que cada tarjeta sea única. */
+function StylePicker({ value, onChange }: { value: CardStyle; onChange: (v: CardStyle) => void }) {
+  const up = (k: keyof CardStyle, v: string) => onChange({ ...value, [k]: v } as CardStyle);
+  return (
+    <div className="stylepick">
+      <div>
+        <span>Tema</span>
+        <div className="themes">
+          {CARD_THEMES.map((t) => (
+            <button key={t.id} type="button" className={value.theme === t.id ? 'on' : ''} onClick={() => up('theme', t.id)} aria-pressed={value.theme === t.id}>
+              <i style={{ background: `radial-gradient(80% 120% at 20% 0%,${t.a},transparent 65%),radial-gradient(80% 120% at 100% 0%,${t.b},transparent 65%),${t.bg}` }} />
+              <b>{t.label}</b>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span>Fondo</span>
+        <div className="opts">
+          {CARD_PATTERNS.map((p) => (
+            <button key={p.id} type="button" className={value.pattern === p.id ? 'on' : ''} onClick={() => up('pattern', p.id)} aria-pressed={value.pattern === p.id}>{p.label}</button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span>Letra de tu nombre</span>
+        <div className="opts">
+          {CARD_FONTS.map((f) => (
+            <button key={f.id} type="button" className={value.font === f.id ? 'on' : ''} style={{ fontFamily: FONT_VAR[f.id] }} onClick={() => up('font', f.id)} aria-pressed={value.font === f.id}>{f.label}</button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span>Pegatina</span>
+        <div className="opts stk">
+          {CARD_STICKERS.map((e) => (
+            <button key={e || 'none'} type="button" className={value.sticker === e ? 'on' : ''} onClick={() => up('sticker', e)} aria-pressed={value.sticker === e} aria-label={e ? `Pegatina ${e}` : 'Sin pegatina'}>{e || '∅'}</button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -186,7 +234,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
         <div>
           {Section({
             k: 'header',
-            title: 'Cabecera',
+            title: 'Tu tarjeta: foto, nombre y estilo',
             children: (
               <>
                 <div className="uploader">
@@ -208,6 +256,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
                 <Field label="Ciudad (opcional)">
                   <input className="in" value={d.city} maxLength={60} onChange={(e) => set('city', e.target.value)} />
                 </Field>
+                {NIGHT_ONLY ? <StylePicker value={asStyle(d.card_style)} onChange={(v) => set('card_style', v)} /> : (
                 <div>
                   <span style={{ fontSize: 14, fontWeight: 500 }}>Color de portada</span>
                   <div className="swatches" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
@@ -216,6 +265,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
                     ))}
                   </div>
                 </div>
+                )}
               </>
             ),
           })}

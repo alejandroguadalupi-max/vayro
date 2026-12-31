@@ -1,14 +1,15 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { deleteContact, saveNote } from '../actions';
+import { Icon } from '@/components/Icon';
+import { Submit } from '@/components/Submit';
+import { blockContact, deleteContact, saveNote } from '../actions';
 
 /** Notas privadas: se guardan solas al salir del campo. */
 export function Notes({ id, initial, name }: { id: string; initial: string; name: string }) {
   const [note, setNote] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [msg, setMsg] = useState('');
-  const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
   const save = () => {
     if (note === saved) return;
@@ -37,18 +38,33 @@ export function Notes({ id, initial, name }: { id: string; initial: string; name
         <span className="small mute" role="status">{pending ? 'Guardando…' : note !== saved ? 'Sin guardar' : msg || 'Solo las ves tú'}</span>
         {note !== saved && <button type="button" className="btn acc sm" onClick={save} disabled={pending}>Guardar</button>}
       </div>
-      <div className="cdel">
-        {confirm ? (
-          <form action={deleteContact} className="row">
-            <input type="hidden" name="id" value={id} />
-            <span className="small">¿Quitar a {name} de tu lista? No se le avisa.</span>
-            <button type="submit" className="btn bad sm">Quitar</button>
-            <button type="button" className="btn ghost sm" onClick={() => setConfirm(false)}>Cancelar</button>
-          </form>
-        ) : (
-          <button type="button" className="btn ghost sm" style={{ color: 'var(--bad)' }} onClick={() => setConfirm(true)}>Quitar de mi lista</button>
-        )}
-      </div>
     </section>
+  );
+}
+
+/** Eliminar o bloquear, siempre con confirmación. A la otra persona no se le avisa de nada. */
+export function Danger({ id, name }: { id: string; name: string }) {
+  const [ask, setAsk] = useState<'delete' | 'block' | null>(null);
+  if (!ask) {
+    return (
+      <div className="cdel">
+        <button type="button" className="btn ghost sm" onClick={() => setAsk('delete')}><Icon name="trash" size={16} />Eliminar</button>
+        <button type="button" className="btn ghost sm cbad" onClick={() => setAsk('block')}><Icon name="ban" size={16} />Bloquear</button>
+      </div>
+    );
+  }
+  return (
+    <form action={ask === 'delete' ? deleteContact : blockContact} className="cdel ask">
+      <input type="hidden" name="id" value={id} />
+      <p className="small">
+        {ask === 'delete'
+          ? <>¿Eliminar a <b>{name}</b> de tu lista? Se borran tus notas. No se le avisa.</>
+          : <>¿Bloquear a <b>{name}</b>? Desaparece de tu lista, se cierra vuestro chat y no podrá volver a enviarte su tarjeta. No se le avisa. Puedes desbloquear en Ajustes.</>}
+      </p>
+      <div className="row">
+        <Submit className="btn bad sm" pendingText="…">{ask === 'delete' ? 'Eliminar' : 'Bloquear'}</Submit>
+        <button type="button" className="btn ghost sm" onClick={() => setAsk(null)}>Cancelar</button>
+      </div>
+    </form>
   );
 }

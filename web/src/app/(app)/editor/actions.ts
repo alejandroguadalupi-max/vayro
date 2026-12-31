@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { requireProfile } from '@/lib/dal';
 import { SUPABASE_URL } from '@/lib/env';
+import { asStyle } from '@/lib/cardstyle';
 import { firstError, profileEditSchema, type ProfileEdit } from '@/lib/validation';
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
@@ -19,16 +20,24 @@ export async function saveProfile(input: ProfileEdit): Promise<SaveResult> {
   if (d.photo_url && !d.photo_url.startsWith(ownPrefix)) return { ok: false, error: 'La foto no es válida. Súbela de nuevo.' };
 
   const supabase = await createClient();
+  const { card_style, ...rest } = d;
   const { error } = await supabase
     .from('profiles')
     .update({
-      ...d,
+      ...rest,
       tagline: d.taglines.night,
       projects: d.projects.filter((p) => p.title),
       game: d.game.filter((g) => g.a && g.b).map((g) => ({ a: g.a, b: g.b, pick: g.pick })),
     })
     .eq('id', me.id);
   if (error) return { ok: false, error: 'No se pudo guardar. Revisa los campos e inténtalo de nuevo.' };
+  if (card_style) {
+    const { error: se } = await supabase.from('profiles').update({ card_style: asStyle(card_style) }).eq('id', me.id);
+    if (se) {
+      revalidatePath(`/u/${me.handle}`);
+      return { ok: false, error: 'Tu perfil se ha guardado, pero el estilo de la tarjeta todavía no: falta un paso en la base de datos.' };
+    }
+  }
 
   revalidatePath('/editor');
   revalidatePath(`/u/${me.handle}`);

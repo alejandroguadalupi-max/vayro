@@ -22,6 +22,7 @@ type Toast = {
 };
 
 const POLL_MS = 5000;
+const EMPTY: Pulse = { notifications: 0, latest: [], messages: [], invites: [], requests: [] };
 const FRESH_MS = 3 * 60_000; // al abrir la web, solo salta lo de los últimos minutos
 
 const ago = (iso: string) => Date.now() - new Date(iso).getTime();
@@ -49,6 +50,7 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
   const pathRef = useRef(path);
   const seen = useRef<Set<string> | null>(null);
   const running = useRef(false);
+  const sb = useRef<ReturnType<typeof createClient> | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
       }
       for (const r of p.requests) {
         if (!showable('r' + r.id, r.at)) continue;
-        push({ key: 'r' + r.id, kind: 'request', title: `${r.name.split(' ')[0]} quiere intercambiar tarjetas`, body: 'Si aceptas, quedáis conectados: podréis chatear y jugar a La Ruleta.', href: '/contactos', name: r.name, requestId: r.id });
+        push({ key: 'r' + r.id, kind: 'request', title: `${r.name.split(' ')[0]} quiere intercambiar tarjetas`, body: 'Si aceptas, quedáis guardados y podréis chatear.', href: '/contactos', name: r.name, requestId: r.id });
       }
       const skip = new Set(['chat', 'play', 'request']); // ya salen arriba con su propio formato
       for (const n of p.latest) {
@@ -111,7 +113,10 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
     if (running.current) return;
     running.current = true;
     try {
-      const p = await pulse();
+      // Directo a la base de datos desde el navegador: no ocupa la cola de acciones del servidor
+      // (así guardar, enviar o aceptar nunca esperan detrás del pulso). Si falla, por el servidor.
+      const { data, error } = await (sb.current ??= createClient()).rpc('vy_pulse');
+      const p = !error && data ? { ...EMPTY, ...(data as Partial<Pulse>) } : await pulse();
       if (p) apply(p);
     } catch {
       // sin red: lo intentamos en el siguiente pulso
@@ -250,7 +255,9 @@ function ToastView({ t, onClose, onGo }: { t: Toast; onClose: () => void; onGo: 
                 if (r.ok) {
                   setDone(`Conectados con ${(r.name ?? t.name).split(' ')[0]}`);
                   navigator.vibrate?.([20, 40, 20]);
-                  router.refresh();
+                  // A su ficha: ponerle nombre y girar la ruleta.
+                  if (r.contactId) router.push(`/contactos/${r.contactId}?nuevo=1`);
+                  else router.refresh();
                   window.setTimeout(onClose, 2500);
                 } else onGo();
               })
