@@ -1387,3 +1387,10 @@ nav.main a .badge{position:static;margin-left:6px;display:inline-block;box-shado
 .ad-leave{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:28px;font-size:13px;color:#a8979d}
 .ad-link{background:none;border:0;color:#a8979d;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:8px}
 .ad-end form{display:inline-flex}
+
+.ad-screen .ad-actions{justify-content:center}
+.apperr{max-width:520px;margin:0 auto;padding:60px 20px;text-align:center;color:var(--ink)}
+.apperr h1{font-size:28px}
+.apperr p{color:var(--mute);margin-top:10px}
+.apperr code{display:block;margin-top:14px;font-size:12px;color:var(--mute);word-break:break-word}
+.apperr .row{justify-content:center;margin-top:20px}
