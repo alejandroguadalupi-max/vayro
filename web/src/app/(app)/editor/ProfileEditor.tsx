@@ -7,7 +7,7 @@ import { ChipInput } from '@/components/ChipInput';
 import { Icon } from '@/components/Icon';
 import { ProfileView } from '@/components/ProfileView';
 import { createClient } from '@/lib/supabase/client';
-import { NIGHT_HIDDEN, SOCIAL_NETWORKS, taglineFor, toPublic, VIEW_LABEL, VIEWS, VIS_KEY, type BlockKey, type ProfileRow, type View } from '@/lib/profile';
+import { NIGHT_HIDDEN, NIGHT_ONLY, SOCIAL_NETWORKS, taglineFor, toPublic, VIEW_LABEL, VIEWS, VIS_KEY, type BlockKey, type ProfileRow, type View } from '@/lib/profile';
 import { COVER_COLORS, PHRASES, SEEKING_OPTIONS } from '@/lib/phrases';
 import type { ProfileEdit } from '@/lib/validation';
 import { saveProfile } from './actions';
@@ -66,10 +66,13 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   );
 }
 
+// De momento solo Night (ver NIGHT_ONLY).
+const SHOWN: readonly View[] = NIGHT_ONLY ? ['night'] : VIEWS;
+
 export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; initialView: View }) {
   const [saved, setSaved] = useState(() => pickEditable(profile));
   const [d, setD] = useState(saved);
-  const [pv, setPv] = useState<View>(initialView);
+  const [pv, setPv] = useState<View>(NIGHT_ONLY ? 'night' : initialView);
   const [open, setOpen] = useState<Set<string>>(new Set(['header']));
   const [icecat, setIcecat] = useState('Preguntas');
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -145,7 +148,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
           ) : (
             <>
               <span className={`vmini night ${isVis('night', k) ? 'on' : ''}`}>N</span>
-              <span className={`vmini ${isVis('business', k) ? 'on' : ''}`}>B</span>
             </>
           )}
         </span>
@@ -153,13 +155,13 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
       <div className="body">
         {k !== 'header' && (
           <div className="vrow">
-            {VIEWS.filter((m) => !(m === 'night' && NIGHT_HIDDEN.includes(k))).map((m) => (
+            {SHOWN.filter((m) => !(m === 'night' && NIGHT_HIDDEN.includes(k))).map((m) => (
               <label key={m}>
                 <span className="tg">
-                  <input type="checkbox" checked={isVis(m, k)} onChange={(e) => setVis(m, k, e.target.checked)} aria-label={`Visible en ${VIEW_LABEL[m]}`} />
+                  <input type="checkbox" checked={isVis(m, k)} onChange={(e) => setVis(m, k, e.target.checked)} aria-label={NIGHT_ONLY ? 'Visible' : `Visible en ${VIEW_LABEL[m]}`} />
                   <i />
                 </span>
-                Visible en {VIEW_LABEL[m]}
+                {NIGHT_ONLY ? 'Visible' : `Visible en ${VIEW_LABEL[m]}`}
               </label>
             ))}
           </div>
@@ -202,9 +204,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
                   <Field label="Frase en Night" hint="Lo primero que lee al tocar tu funda de noche.">
                     <input className="in" value={d.taglines.night} maxLength={100} placeholder="Bailo fatal pero con convicción." onChange={(e) => set('taglines', { ...d.taglines, night: e.target.value })} />
                   </Field>
-                  <Field label="Frase en Business" hint="Tu presentación profesional en una línea.">
-                    <input className="in" value={d.taglines.business} maxLength={100} placeholder="Diseño producto digital para startups." onChange={(e) => set('taglines', { ...d.taglines, business: e.target.value })} />
-                  </Field>
                 </div>
                 <Field label="Ciudad (opcional)">
                   <input className="in" value={d.city} maxLength={60} onChange={(e) => set('city', e.target.value)} />
@@ -226,7 +225,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
             title: 'Teléfono y contacto',
             children: (
               <>
-                <p className="notice">Activa «Visible en Night» o «Visible en Business» y tu número entra en el botón <b>Guardar contacto</b>: quien toque tu funda lo guarda en su agenda con un toque, junto a tu foto y tus redes. Puedes enseñarlo solo en un modo.</p>
+                <p className="notice">Activa «Visible» y tu número entra en el botón <b>Guardar contacto</b>: quien toque tu funda lo guarda en su agenda con un toque, junto a tu foto y tus redes.</p>
                 <Field label="Teléfono"><input className="in" type="tel" value={d.contact.phone} maxLength={24} placeholder="+34 600 000 000" autoComplete="tel" onChange={(e) => setIn('contact', 'phone', e.target.value)} /></Field>
                 <Field label="WhatsApp (si es otro número)"><input className="in" type="tel" value={d.contact.whatsapp} maxLength={24} placeholder="+34 …" onChange={(e) => setIn('contact', 'whatsapp', e.target.value)} /></Field>
                 <Field label="Email"><input className="in" type="email" value={d.contact.email} maxLength={120} onChange={(e) => setIn('contact', 'email', e.target.value)} /></Field>
@@ -370,7 +369,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
         <div className="pv">
           <div className="row between" style={{ marginBottom: 12 }}>
             <div className="seg" role="group" aria-label="Vista previa">
-              {VIEWS.map((v) => (
+              {SHOWN.map((v) => (
                 <button key={v} type="button" className={v === pv ? 'on' : ''} onClick={() => setPv(v)} aria-pressed={v === pv}>{VIEW_LABEL[v]}</button>
               ))}
             </div>

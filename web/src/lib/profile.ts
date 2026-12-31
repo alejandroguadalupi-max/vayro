@@ -147,7 +147,11 @@ export function scheduledRule(p: ScheduleSource, at: Date): ScheduleRule | null 
 
 export const scheduledView = (p: ScheduleSource, at: Date): View => asView(scheduledRule(p, at)?.view ?? p.default_view);
 
+/** De momento Vayro es solo para salir: todo se ve en modo Night. Poner a false para volver a tener Business. */
+export const NIGHT_ONLY = true;
+
 export function activeView(p: ScheduleSource & Pick<ProfileRow, 'view_override'>, at = new Date()): View {
+  if (NIGHT_ONLY) return 'night';
   const o = p.view_override;
   if (o && new Date(o.until).getTime() > at.getTime()) return asView(o.view);
   return scheduledView(p, at);

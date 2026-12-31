@@ -33,7 +33,7 @@ export default async function MemoriesPage() {
       {error ? (
         <div className="empty"><h3>Los recuerdos aún no están activos</h3><p>Falta un paso de configuración en la base de datos.</p></div>
       ) : list.length === 0 ? (
-        <div className="empty"><h3>Aún no hay recuerdos</h3><p>Al terminar una partida de <Link href="/afterdark">AFTER DARK</Link>, o desde la ficha de una conexión, podéis guardar un recuerdo.</p></div>
+        <div className="empty"><h3>Aún no hay recuerdos</h3><p>Sacaos una foto juntos en <Link href="/ruleta">La Ruleta</Link> y guardadla aquí como recuerdo de la noche.</p></div>
       ) : (
         <div className="memlist">
           {list.map((m) => {

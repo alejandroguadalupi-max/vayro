@@ -20,10 +20,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const me = await requireProfile('/ajustes');
   const [email, hasPassword] = await Promise.all([getUserEmail(), getHasPassword()]);
   const supabase = await createClient();
-  const [{ data: blks }, { data: adm }] = await Promise.all([
-    supabase.from('blocks').select('id,label,created_at').order('created_at', { ascending: false }),
-    supabase.from('admins').select('profile_id').eq('profile_id', me.id).maybeSingle(),
-  ]);
+  const { data: blks } = await supabase.from('blocks').select('id,label,created_at').order('created_at', { ascending: false });
   const blocks = (blks ?? []) as Block[];
 
   return (
@@ -34,7 +31,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div><h1 style={{ fontSize: 30 }}>{me.display_name || `@${me.handle}`}</h1><p className="mute">@{me.handle}</p></div>
         </div>
         <div className="row">
-          {adm && <Link className="btn ghost" href="/admin">Administración</Link>}
           <form action={signOut}><Submit className="btn sec" pendingText="Saliendo…">Cerrar sesión</Submit></form>
         </div>
       </div>
@@ -42,7 +38,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Link href="/editor"><Icon name="user" /><span>Editar perfil</span></Link>
         <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
         <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
-        <Link href="/afterdark"><Icon name="cards" /><span>After Dark</span></Link>
+        <Link href="/ruleta"><Icon name="cards" /><span>La Ruleta</span></Link>
       </div>
       {reset && <p className="notice" style={{ marginBottom: 16 }}>Has entrado con un código. Crea tu contraseña nueva en «Contraseña».</p>}
       <div className="grid2" style={{ alignItems: 'start' }}>

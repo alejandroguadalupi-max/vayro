@@ -1,7 +1,5 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { classifyScan, type ScanResult } from '@/lib/scan';
@@ -39,7 +37,6 @@ async function makeDecoder(): Promise<(src: HTMLVideoElement | HTMLImageElement,
 }
 
 export function Scanner({ hosts }: { hosts: string[] }) {
-  const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -64,16 +61,10 @@ export function Scanner({ hosts }: { hosts: string[] }) {
         window.location.assign(r.path);
         return;
       }
-      if (r.kind === 'vcard') {
-        const q = new URLSearchParams({ name: r.name, phone: r.phone, email: r.email, desde: 'qr' });
-        router.push(`/contactos/nuevo?${q}`);
-        setState('opening');
-        return;
-      }
       setResult(r);
       setState('idle');
     },
-    [hosts, router, stop],
+    [hosts, stop],
   );
 
   const start = useCallback(async () => {
@@ -165,13 +156,19 @@ export function Scanner({ hosts }: { hosts: string[] }) {
       <canvas ref={canvas} hidden />
       {error && <p className="notice warn" role="alert" style={{ marginTop: 12 }}>{error}</p>}
 
+      {result?.kind === 'vcard' && (
+        <div className="card" style={{ marginTop: 12 }}>
+          <h3>Es un contacto, no una tarjeta Vayro</h3>
+          <p className="small mute" style={{ marginTop: 6 }}>{[result.name, result.phone].filter(Boolean).join(' · ')}</p>
+          <p className="small" style={{ marginTop: 8 }}>En Vayro os guardáis escaneando la tarjeta. Pídele que abra Vayro y pulse <b>Tarjeta</b>, o que escanee la tuya.</p>
+        </div>
+      )}
       {result?.kind === 'url' && (
         <div className="card" style={{ marginTop: 12 }}>
           <h3>Este QR no es de Vayro</h3>
           <p className="small mute" style={{ wordBreak: 'break-all', marginTop: 6 }}>{result.url}</p>
           <div className="row" style={{ marginTop: 12 }}>
             <a className="btn sec sm" href={result.url} target="_blank" rel="noopener noreferrer nofollow">Abrir enlace</a>
-            <Link className="btn sm" href={`/contactos/nuevo?${new URLSearchParams({ link: result.url, desde: 'qr' })}`}>Guardar como contacto</Link>
           </div>
         </div>
       )}

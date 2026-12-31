@@ -122,25 +122,4 @@ export const saveFromProfileSchema = z.object({
   via: z.enum(['nfc', 'qr', 'link']).catch('link'),
 });
 
-export const contactSchema = z.object({
-  name: text(80).min(1, 'El nombre es obligatorio.'),
-  met_on: z.iso.date('Fecha no válida.'),
-  place: opt(120),
-  event: opt(120),
-  note: opt(4000),
-  reminder_on: z.union([z.iso.date(), z.literal('')]).transform((v) => v || null),
-  reminder_text: opt(200),
-  reminder_done: z.boolean(),
-});
-
-export const newContactSchema = z.object({
-  name: text(80).min(1, 'El nombre es obligatorio.'),
-  link: opt(300),
-  phone: phone.optional().default(''),
-  email: emailOrEmpty.optional().default(''),
-  place: opt(120),
-  event: opt(120),
-  note: opt(4000),
-});
-
 export const firstError = (e: z.ZodError) => e.issues[0]?.message ?? 'Revisa los datos.';

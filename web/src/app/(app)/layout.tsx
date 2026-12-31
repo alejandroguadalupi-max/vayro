@@ -4,7 +4,7 @@ import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { LiveBadge, LiveProvider } from '@/components/Live';
 import { Logo } from '@/components/Logo';
-import { ModeSwitch, ModeTheme } from '@/components/ModeSwitch';
+import { ModeTheme } from '@/components/ModeSwitch';
 import { modeScript } from '@/lib/mode';
 import { NavLinks, TabBar } from '@/components/NavLinks';
 import { requireProfile } from '@/lib/dal';
@@ -30,9 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <span className="grow" />
           {profile.paused ? (
             <Link className="modepill paused" href="/ajustes#pausa" aria-label="Tu Vayro está en pausa"><Icon name="pause" size={14} />En pausa</Link>
-          ) : (
-            <ModeSwitch view={view} />
-          )}
+          ) : null}
           <Link className="icobtn bellbtn" href="/avisos" aria-label={unread ? `Avisos: ${unread} sin leer` : 'Avisos'}>
             <Icon name="bell" />
             <LiveBadge kind="notifications" initial={unread} />

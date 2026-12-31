@@ -22,7 +22,14 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     // La programación por horas se quitó: el modo se cambia desde Inicio.
-    return [{ source: '/modos', destination: '/panel', permanent: false }];
+    return [
+      { source: '/modos', destination: '/panel', permanent: false },
+      // AFTER DARK se sustituyó por La Ruleta (los avisos antiguos llevan aquí).
+      { source: '/afterdark', destination: '/ruleta', permanent: false },
+      { source: '/afterdark/:id', destination: '/ruleta', permanent: false },
+      // Ya no se añaden personas a mano: solo intercambiando tarjetas.
+      { source: '/contactos/nuevo', destination: '/escanear', permanent: false },
+    ];
   },
   async headers() {
     return [

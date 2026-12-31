@@ -3,10 +3,9 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { acceptRequestQuick } from '@/app/(app)/actions';
-import { gameAct } from '@/app/(app)/afterdark/actions';
 import { pulse } from '@/app/(app)/live';
 import { reportError } from '@/app/report';
-import { liveStore, useLive, type LiveInvite, type Pulse } from '@/lib/live';
+import { liveStore, useLive, type Pulse } from '@/lib/live';
 import { createClient } from '@/lib/supabase/client';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
@@ -24,23 +23,9 @@ type Toast = {
 
 const POLL_MS = 5000;
 const FRESH_MS = 3 * 60_000; // al abrir la web, solo salta lo de los últimos minutos
-const DISMISSED = 'vy-dismissed-invites';
 
 const ago = (iso: string) => Date.now() - new Date(iso).getTime();
 const preview = (body: string, photo: boolean) => (photo && !body ? 'Te ha enviado una foto' : body.length > 90 ? body.slice(0, 88) + '…' : body);
-
-function dismissed(): Set<string> {
-  try {
-    return new Set(JSON.parse(sessionStorage.getItem(DISMISSED) ?? '[]') as string[]);
-  } catch {
-    return new Set();
-  }
-}
-function dismiss(id: string) {
-  try {
-    sessionStorage.setItem(DISMISSED, JSON.stringify([...dismissed(), id].slice(-50)));
-  } catch {}
-}
 
 /** Notificación del sistema (solo si la web está en segundo plano y el usuario dio permiso). */
 function systemNotify(title: string, body: string, href: string) {
@@ -65,7 +50,6 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
   const seen = useRef<Set<string> | null>(null);
   const running = useRef(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [invite, setInvite] = useState<LiveInvite | null>(null);
 
   useEffect(() => {
     pathRef.current = path;
@@ -98,27 +82,13 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
       }
       for (const r of p.requests) {
         if (!showable('r' + r.id, r.at)) continue;
-        push({ key: 'r' + r.id, kind: 'request', title: `${r.name.split(' ')[0]} quiere intercambiar tarjetas`, body: 'Si aceptas, quedáis conectados: podréis chatear y jugar a AFTER DARK.', href: '/contactos', name: r.name, requestId: r.id });
+        push({ key: 'r' + r.id, kind: 'request', title: `${r.name.split(' ')[0]} quiere intercambiar tarjetas`, body: 'Si aceptas, quedáis conectados: podréis chatear y jugar a La Ruleta.', href: '/contactos', name: r.name, requestId: r.id });
       }
       const skip = new Set(['chat', 'play', 'request']); // ya salen arriba con su propio formato
       for (const n of p.latest) {
         if (skip.has(n.kind) || !showable('n' + n.id, n.created_at)) continue;
         push({ key: 'n' + n.id, kind: 'notice', title: n.title, body: n.body, href: n.href || '/avisos', name: n.title });
       }
-      const gone = dismissed();
-      const inv = p.invites.find((g) => !gone.has(g.id) && here !== `/afterdark/${g.id}` && (!known.has('g' + g.id) || invite?.id === g.id));
-      for (const g of p.invites) {
-        if (!known.has('g' + g.id) && first && ago(g.at) > 30 * 60_000) dismiss(g.id); // invitaciones viejas: solo en la lista
-        known.add('g' + g.id);
-      }
-      if (inv && !gone.has(inv.id) && (!first || ago(inv.at) < 30 * 60_000)) {
-        if (invite?.id !== inv.id) {
-          navigator.vibrate?.([40, 80, 40]);
-          systemNotify(`${inv.name} te invita a AFTER DARK`, 'Want to play?', `/afterdark/${inv.id}`);
-        }
-        setInvite(inv);
-      } else if (invite && !p.invites.some((g) => g.id === invite.id)) setInvite(null);
-
       const prev = liveStore.get();
       liveStore.set({
         ready: true,
@@ -134,7 +104,7 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
       const base = document.title.replace(/^\(\d+\+?\) /, '');
       document.title = total ? `(${total > 9 ? '9+' : total}) ${base}` : base;
     },
-    [push, router, invite],
+    [push, router],
   );
 
   const run = useCallback(async () => {
@@ -233,20 +203,6 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
           <ToastView key={t.key} t={t} onClose={() => setToasts((xs) => xs.filter((x) => x.key !== t.key))} onGo={() => router.push(t.href)} />
         ))}
       </div>
-      {invite && path !== `/afterdark/${invite.id}` && (
-        <InviteSheet
-          inv={invite}
-          onClose={() => {
-            dismiss(invite.id);
-            setInvite(null);
-          }}
-          onAccepted={() => {
-            dismiss(invite.id);
-            setInvite(null);
-            router.push(`/afterdark/${invite.id}`);
-          }}
-        />
-      )}
     </>
   );
 }
@@ -304,43 +260,6 @@ function ToastView({ t, onClose, onGo }: { t: Toast; onClose: () => void; onGo: 
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function InviteSheet({ inv, onClose, onAccepted }: { inv: LiveInvite; onClose: () => void; onAccepted: () => void }) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const respond = (accept: boolean) =>
-    start(async () => {
-      setError(null);
-      try {
-        const r = await gameAct(inv.id, accept ? 'accept' : 'decline');
-        if (r.error) return setError(r.error);
-        if (accept) onAccepted();
-        else onClose();
-      } catch (e) {
-        setError('No hay conexión con Vayro. Comprueba internet y vuelve a intentarlo.');
-        reportError('invite.respond', e instanceof Error ? e.message : String(e), location.pathname, navigator.userAgent);
-      }
-    });
-  return (
-    <div className="invite-ov" role="dialog" aria-modal="true" aria-label={`${inv.name} te invita a AFTER DARK`}>
-      <div className="invite">
-        <span className="invite-brand">VAYRO <b>AFTER DARK</b></span>
-        <div className="invite-cards" aria-hidden><i /><i /></div>
-        <Avatar name={inv.name} photoUrl={inv.avatar} size="md" />
-        <h2>{inv.name} quiere jugar contigo</h2>
-        <p>Una carta para cada uno, al azar. Si coinciden: <b>AFTER DARK MATCH</b>. Todo es voluntario.</p>
-        {error && <p className="invite-err" role="alert">{error}</p>}
-        <div className="invite-acts">
-          <button type="button" className="ad-btn" disabled={pending} onClick={() => respond(true)}>
-            {pending ? 'Un momento…' : 'Jugar'}
-          </button>
-          <button type="button" className="ad-ghost" disabled={pending} onClick={() => respond(false)}>Ahora no</button>
-          <button type="button" className="invite-later" onClick={onClose}>Decidir luego</button>
-        </div>
-      </div>
     </div>
   );
 }

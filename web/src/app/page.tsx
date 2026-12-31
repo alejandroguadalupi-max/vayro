@@ -4,12 +4,9 @@ import { Logo } from '@/components/Logo';
 
 const FEATURES = [
   { icon: 'phone', t: 'Guardan tu número en un toque', d: 'Quien toca tu funda pulsa «Guardar contacto» y tu teléfono, tu foto y tus redes entran en su agenda del móvil.' },
-  { icon: 'clock', t: 'Night o Business', d: 'Night para salir y conocer gente, Business para el trabajo. Cada uno con su frase. Cámbialo con un toque o prográmalo por horas.' },
-  { icon: 'spark', t: '¿Cuánto coincidimos?', d: 'En Night, quien toca tu funda juega a elegir entre dos opciones y ve al instante cuánto coincidís. El hielo se rompe solo.' },
-  { icon: 'cards', t: 'Tarjetas de quien conoces', d: 'Guarda la tarjeta entera de cada persona, en la categoría de cómo la conociste, y deslízalas como un álbum.' },
-  { icon: 'scan', t: '¿Sin NFC? Escanea su QR', d: 'Si el otro móvil no lee NFC, lee su QR desde Vayro y se guarda igual. Sin instalar nada.' },
-  { icon: 'cal', t: 'Calendario de encuentros', d: 'Cada día que conoces a alguien se colorea. Toca un día y recuerda con quién estuviste.' },
-  { icon: 'trophy', t: 'Liga Night con amigos', d: 'Una clasificación con tus amigos de quién conoce a más gente cuando sale. Solo totales, nunca nombres.' },
+  { icon: 'scan', t: 'Os guardáis los dos', d: 'Escanea su tarjeta o deja que escanee la tuya: quedáis conectados al momento, sin pasaros el número.' },
+  { icon: 'chat', t: 'Un chat que dura una noche', d: 'Escribíos mientras dura la fiesta. Unas horas después se cierra y se borra todo, fotos incluidas.' },
+  { icon: 'cards', t: 'La Ruleta para romper el hielo', d: 'Preguntas, confesiones, retos tontos y una foto juntos. Un móvil, dos personas, y nada es obligatorio.' },
   { icon: 'pause', t: 'Pausa cuando quieras', d: 'Un botón y tu funda, tu QR y tu enlace dejan de mostrar nada. Solo un aviso de que estás en pausa.' },
 ] as const;
 

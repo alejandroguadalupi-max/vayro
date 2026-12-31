@@ -26,6 +26,11 @@ async function cleanup() {
   } catch {}
 }
 
+function left(iso: string, now: number) {
+  const m = Math.max(1, Math.round((new Date(iso).getTime() - now) / 60_000));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim();
+}
+
 function ago(iso: string, now: number) {
   const m = Math.round((now - new Date(iso).getTime()) / 60_000);
   if (m < 1) return 'ahora';
@@ -54,7 +59,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       <div className="ph" style={{ marginBottom: 8 }}>
         <div>
           <h1>Chats</h1>
-          <p>Cada chat dura una noche y después se borra.</p>
+          <p>Los chats se cierran solos unas horas después del primer mensaje y se borra todo. Si os gustáis, pasaos el Instagram antes.</p>
         </div>
       </div>
       {error && <p className="notice bad" style={{ marginBottom: 14 }}>{error}</p>}
@@ -88,7 +93,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
               <p>
                 {fresh.length
                   ? 'Toca a alguien de arriba para empezar. El chat se abre con el primer mensaje.'
-                  : 'Cuando intercambies tarjetas con alguien que tenga Vayro, podréis escribiros aquí y jugar a AFTER DARK.'}
+                  : 'Cuando intercambies tarjetas con alguien que tenga Vayro, podréis escribiros aquí.'}
               </p>
             </div>
           ) : (
@@ -110,7 +115,8 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                       <b>{r.other_name}</b>
                       <span><span className="ell">{line}</span>{r.last_at && open && <span className="when"> · {ago(r.last_at, now)}</span>}</span>
                     </span>
-                    {unread ? <i className="udot" aria-label="Sin leer" /> : open ? <Icon name="clock" size={16} /> : null}
+                    {unread ? <i className="udot" aria-label="Sin leer" /> : null}
+                    {open && r.expires_at && <span className={`igleft ${new Date(r.expires_at).getTime() - now < 30 * 60_000 ? 'urgent' : ''}`} title="Tiempo hasta que se cierra"><Icon name="clock" size={13} />{left(r.expires_at, now)}</span>}
                   </Link>
                 );
               })}

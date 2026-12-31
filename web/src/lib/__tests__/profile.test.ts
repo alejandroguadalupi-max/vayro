@@ -45,7 +45,7 @@ describe('cambio manual', () => {
     expect(ch.view_override?.view).toBe('night');
     expect(new Date(ch.view_override!.until).toISOString()).toBe(madrid('2026-12-28T19:00').toISOString());
     expect(activeView({ ...p, ...ch }, madrid('2026-12-28T12:00'))).toBe('night');
-    expect(activeView({ ...p, ...ch }, madrid('2026-12-28T19:30'))).toBe('night'); // ya sin override: defecto
+    expect(activeView(p, madrid('2026-12-28T10:00'))).toBe('night'); // por ahora, solo Night
   });
   it('elegir el modo ya programado elimina el override', () => {
     expect(manualViewChange(base(), 'business', madrid('2026-12-28T10:00')).view_override).toBeNull();

@@ -6,7 +6,6 @@ import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { shrinkImage } from '@/lib/image-client';
 import { useLive } from '@/lib/live';
-import { inviteToPlay } from '../afterdark/actions';
 import { chatSnapshot, chatTyping, sendMessage, type ChatMsg, type ChatSnapshot } from './actions';
 
 type Pending = ChatMsg & { pending: true; failed?: boolean };
@@ -110,6 +109,7 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
   };
 
   const timer = left(s.expires_at, now);
+  const urgent = !!s.expires_at && new Date(s.expires_at).getTime() - now < 30 * 60_000;
 
   return (
     <div className="ig">
@@ -125,12 +125,19 @@ export function Chat({ chatId, name, photo, otherId, contactId, initial }: { cha
           </span>
         </Link>
         {!closed && (
-          <form action={inviteToPlay}>
-            <input type="hidden" name="other" value={otherId} />
-            <button className="icobtn ig-ad" type="submit" aria-label={`Jugar a AFTER DARK con ${first}`} title="Jugar a AFTER DARK"><Icon name="cards" /></button>
-          </form>
+          <Link className="icobtn ig-ad" href={`/ruleta?con=${otherId}`} aria-label={`Jugar a La Ruleta con ${first}`} title="La Ruleta"><Icon name="cards" /></Link>
         )}
       </header>
+      {!closed && (
+        <div className={`ig-expire ${urgent ? 'urgent' : ''}`} role="note">
+          <Icon name="clock" size={15} />
+          <span>
+            {timer
+              ? <>Este chat se cierra en <b>{timer}</b> y se borra todo.{urgent ? ' Si queréis seguir hablando, pasaos el Instagram o el número.' : ''}</>
+              : <>Este chat se cierra <b>unas horas después del primer mensaje</b> y se borra todo.</>}
+          </span>
+        </div>
+      )}
 
       <div
         className="ig-msgs"

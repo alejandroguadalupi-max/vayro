@@ -53,17 +53,9 @@ export function OnboardingForm({ siteHost, suggested, hasPassword }: { siteHost:
       </label>
       <label className="row small" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <input type="checkbox" name="show_phone" defaultChecked={v.show_phone !== undefined ? v.show_phone === 'on' : true} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-        <span>Que quien intercambie tarjetas conmigo vea mi número. Luego puedes elegir en qué modo se ve.</span>
+        <span>Que quien intercambie tarjetas conmigo vea mi número.</span>
       </label>
-      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>¿Cómo te presentas por defecto?</legend>
-        {(['night', 'business'] as const).map((m) => (
-          <label key={m} className="opt" style={{ cursor: 'pointer' }}>
-            <input type="radio" name="default_view" value={m} defaultChecked={(v.default_view === 'business' ? 'business' : 'night') === m} />
-            <span><b>{m === 'night' ? 'Night' : 'Business'}</b><span className="mute small" style={{ display: 'block' }}>{m === 'night' ? 'Para salir: redes, sobre ti, rompehielos y un juego para conocerte.' : 'Para el trabajo: empresa, servicios, proyectos.'}</span></span>
-          </label>
-        ))}
-      </fieldset>
+      <input type="hidden" name="default_view" value="night" />
       {!hasPassword && (
         <label className="f">
           <span>Elige una contraseña</span>
