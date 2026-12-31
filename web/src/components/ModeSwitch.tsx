@@ -13,10 +13,6 @@ export function applyMode(v: View) {
   document.querySelector('meta[name="theme-color"]:not([media])')?.setAttribute('content', v === 'night' ? '#0B0709' : '#F6F6F9');
 }
 
-/** Script que se ejecuta antes de pintar: sin parpadeo al cargar. */
-export const modeScript = (v: View) =>
-  `(function(){var r=document.documentElement;r.setAttribute('data-mode','${v}');r.setAttribute('data-theme','${v === 'night' ? 'dark' : 'light'}')})()`;
-
 /** Mantiene el aspecto sincronizado con el modo al navegar dentro de la web. */
 export function ModeTheme({ view }: { view: View }) {
   useLayoutEffect(() => {
