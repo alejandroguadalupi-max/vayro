@@ -1,7 +1,13 @@
 'use client';
 
+import { useEffect } from 'react';
+import { reportError } from './report';
+
 /** Último recurso si falla hasta la estructura de la página. Estilos en línea: aquí no llega el CSS. */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => {
+    reportError('global.error', `${error.digest ? `[${error.digest}] ` : ''}${error.message}\n${error.stack ?? ''}`.slice(0, 1500), location.pathname, navigator.userAgent);
+  }, [error]);
   return (
     <html lang="es">
       <body style={{ margin: 0, minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0B0709', color: '#F5EFF1', fontFamily: 'system-ui, sans-serif', textAlign: 'center', padding: 20 }}>

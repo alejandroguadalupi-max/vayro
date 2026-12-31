@@ -28,14 +28,34 @@ export async function gameState(id: string): Promise<AdState | null> {
 }
 
 type Act = 'accept' | 'decline' | 'ready' | 'change' | 'skip' | 'complete' | 'leave';
+export type ActResult = { state: AdState | null; error?: string };
 
-/** Una acción de la partida. Devuelve el estado nuevo para pintarlo sin esperar al siguiente refresco. */
-export async function gameAct(id: string, act: Act): Promise<AdState | null> {
+const ACT_ERR: Record<string, string> = {
+  game_gone: 'Esta partida ya no existe.',
+  not_in_game: 'Esta partida no es tuya.',
+  game_closed: 'Esta partida ya se cerró. Pide otra cuando queráis.',
+  not_signed_in: 'Tu sesión ha caducado. Vuelve a entrar.',
+  no_cards: 'No se pudieron repartir las cartas. Inténtalo otra vez.',
+};
+
+/** Una acción de la partida. Devuelve el estado nuevo (para pintarlo al momento) y, si falló, por qué. */
+export async function gameAct(id: string, act: Act): Promise<ActResult> {
   await requireProfile();
   const supabase = await createClient();
-  if (act === 'accept' || act === 'decline') await supabase.rpc('ad_respond', { p_game: id, p_accept: act === 'accept' });
-  else if (act === 'ready') await supabase.rpc('ad_ready', { p_game: id });
-  else await supabase.rpc('ad_act', { p_game: id, p_action: act });
+  const { error } =
+    act === 'accept' || act === 'decline'
+      ? await supabase.rpc('ad_respond', { p_game: id, p_accept: act === 'accept' })
+      : act === 'ready'
+        ? await supabase.rpc('ad_ready', { p_game: id })
+        : await supabase.rpc('ad_act', { p_game: id, p_action: act });
   const { data } = await supabase.rpc('ad_state', { p_game: id });
-  return (data as AdState | null) ?? null;
+  const state = (data as AdState | null) ?? null;
+  if (error) {
+    console.error('[afterdark] %s %s: %s', act, id, error.message);
+    const known = Object.entries(ACT_ERR).find(([k]) => error.message.includes(k))?.[1];
+    return { state, error: known ?? `No se pudo (${error.code || 'error'}): ${error.message}`.slice(0, 200) };
+  }
+  // Aceptó pero la partida sigue esperando: algo no cuadra y hay que decirlo.
+  if (act === 'accept' && state?.status === 'invited') return { state, error: 'No se pudo aceptar la partida. Inténtalo otra vez.' };
+  return { state };
 }

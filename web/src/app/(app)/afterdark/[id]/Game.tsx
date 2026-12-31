@@ -8,6 +8,7 @@ import { isLive, RARITY_LABEL, type AdCard, type AdState } from '@/lib/afterdark
 import { gameAct, gameState, inviteToPlay } from '../actions';
 import { openChat } from '../../chats/actions';
 import { MemoryForm } from '../../recuerdos/MemoryForm';
+import { reportError } from '../../../report';
 
 export function AdCardView({ card, flipped, delay = 0, label }: { card: AdCard | null; flipped: boolean; delay?: number; label?: string }) {
   return (
@@ -40,6 +41,7 @@ export function Game({ initial }: { initial: AdState }) {
   // Fases de la revelación: las cartas giran y después aparece el resultado.
   const [stage, setStage] = useState<'hidden' | 'flip' | 'result'>(initial.status === 'revealed' || initial.status === 'done' ? 'result' : 'hidden');
   const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const me = s.players.find((p) => p.id === s.me)!;
   const other = s.players.find((p) => p.id !== s.me)!;
@@ -49,7 +51,7 @@ export function Game({ initial }: { initial: AdState }) {
     if (!isLive(s.status)) return;
     const t = window.setInterval(async () => {
       if (document.visibilityState !== 'visible') return;
-      const n = await gameState(s.id);
+      const n = await gameState(s.id).catch(() => null);
       if (n) setS(n);
     }, 1500);
     return () => window.clearInterval(t);
@@ -71,8 +73,15 @@ export function Game({ initial }: { initial: AdState }) {
 
   const act = (a: Parameters<typeof gameAct>[1]) =>
     start(async () => {
-      const n = await gameAct(s.id, a);
-      if (n) setS(n);
+      setError(null);
+      try {
+        const r = await gameAct(s.id, a);
+        if (r.state) setS(r.state);
+        if (r.error) setError(r.error);
+      } catch (e) {
+        setError('No hay conexión con Vayro. Comprueba internet y vuelve a intentarlo.');
+        reportError('afterdark.act', `${a}: ${e instanceof Error ? e.message : String(e)}`, location.pathname, navigator.userAgent);
+      }
     });
 
   const invitedMe = s.status === 'invited' && !me.accepted;
@@ -89,6 +98,8 @@ export function Game({ initial }: { initial: AdState }) {
         <span className="ad-vs">×</span>
         <span className="ad-p"><Avatar name={other.name} photoUrl={other.photo} />{otherFirst}{s.status === 'ready' && <i className={other.ready ? 'ok' : ''} />}</span>
       </div>
+
+      {error && <p className="ad-err" role="alert">{error}</p>}
 
       {s.status === 'invited' && (
         <section className="ad-screen">

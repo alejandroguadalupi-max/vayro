@@ -1395,3 +1395,8 @@ nav.main a .badge{position:static;margin-left:6px;display:inline-block;box-shado
 .apperr code{display:block;margin-top:14px;font-size:12px;color:var(--mute);word-break:break-word}
 .apperr .row{justify-content:center;margin-top:20px}
 .ad-person.sending .av{animation:blink 1s infinite}
+
+/* AFTER DARK: fallos visibles, nunca silenciosos */
+.ad-err,.invite-err{margin:12px auto 0;max-width:420px;padding:10px 14px;border-radius:14px;background:#3a0c17;border:1px solid #c2334f88;color:#ffd5dd;font-size:14px;text-align:center}
+.invite-err{margin:4px 0 0;width:100%}
+.ad-loading{display:grid;place-items:center;gap:14px;padding-top:90px;text-align:center;color:var(--ad-silver)}

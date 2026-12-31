@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect } from 'react';
+import { reportError } from '../report';
 
 /** Si algo falla dentro de la app, se ve un aviso claro (y nunca una pantalla en negro). */
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    reportError('app.error', `${error.digest ? `[${error.digest}] ` : ''}${error.message}\n${error.stack ?? ''}`.slice(0, 1500), location.pathname, navigator.userAgent);
   }, [error]);
   return (
     <div className="apperr" role="alert">

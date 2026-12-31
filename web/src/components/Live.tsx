@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { acceptRequestQuick } from '@/app/(app)/actions';
 import { gameAct } from '@/app/(app)/afterdark/actions';
 import { pulse } from '@/app/(app)/live';
+import { reportError } from '@/app/report';
 import { liveStore, useLive, type LiveInvite, type Pulse } from '@/lib/live';
 import { createClient } from '@/lib/supabase/client';
 import { Avatar } from './Avatar';
@@ -176,6 +177,23 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
     };
   }, []);
 
+  // Fallos de la web: se guardan para poder arreglarlos (como mucho unos pocos por visita).
+  useEffect(() => {
+    let sent = 0;
+    const send = (place: string, msg: string) => {
+      if (sent++ >= 5 || /ResizeObserver|Script error|AbortError|NEXT_REDIRECT|NEXT_NOT_FOUND/.test(msg)) return;
+      reportError(place, msg.slice(0, 1500), location.pathname, navigator.userAgent);
+    };
+    const onError = (e: ErrorEvent) => send('window.error', `${e.message} @ ${e.filename}:${e.lineno}:${e.colno}\n${e.error?.stack ?? ''}`);
+    const onRejection = (e: PromiseRejectionEvent) => send('unhandledrejection', e.reason instanceof Error ? `${e.reason.message}\n${e.reason.stack ?? ''}` : String(e.reason));
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
+
   // Tiempo real: un mensaje o aviso nuevo dispara el pulso al instante (si no está disponible, queda el sondeo).
   useEffect(() => {
     let off = () => {};
@@ -215,7 +233,7 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
           <ToastView key={t.key} t={t} onClose={() => setToasts((xs) => xs.filter((x) => x.key !== t.key))} onGo={() => router.push(t.href)} />
         ))}
       </div>
-      {invite && (
+      {invite && path !== `/afterdark/${invite.id}` && (
         <InviteSheet
           inv={invite}
           onClose={() => {
@@ -292,6 +310,20 @@ function ToastView({ t, onClose, onGo }: { t: Toast; onClose: () => void; onGo: 
 
 function InviteSheet({ inv, onClose, onAccepted }: { inv: LiveInvite; onClose: () => void; onAccepted: () => void }) {
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const respond = (accept: boolean) =>
+    start(async () => {
+      setError(null);
+      try {
+        const r = await gameAct(inv.id, accept ? 'accept' : 'decline');
+        if (r.error) return setError(r.error);
+        if (accept) onAccepted();
+        else onClose();
+      } catch (e) {
+        setError('No hay conexión con Vayro. Comprueba internet y vuelve a intentarlo.');
+        reportError('invite.respond', e instanceof Error ? e.message : String(e), location.pathname, navigator.userAgent);
+      }
+    });
   return (
     <div className="invite-ov" role="dialog" aria-modal="true" aria-label={`${inv.name} te invita a AFTER DARK`}>
       <div className="invite">
@@ -300,11 +332,12 @@ function InviteSheet({ inv, onClose, onAccepted }: { inv: LiveInvite; onClose: (
         <Avatar name={inv.name} photoUrl={inv.avatar} size="md" />
         <h2>{inv.name} quiere jugar contigo</h2>
         <p>Una carta para cada uno, al azar. Si coinciden: <b>AFTER DARK MATCH</b>. Todo es voluntario.</p>
+        {error && <p className="invite-err" role="alert">{error}</p>}
         <div className="invite-acts">
-          <button type="button" className="ad-btn" disabled={pending} onClick={() => start(async () => { await gameAct(inv.id, 'accept'); onAccepted(); })}>
-            {pending ? 'Repartiendo…' : 'Jugar'}
+          <button type="button" className="ad-btn" disabled={pending} onClick={() => respond(true)}>
+            {pending ? 'Un momento…' : 'Jugar'}
           </button>
-          <button type="button" className="ad-ghost" disabled={pending} onClick={() => start(async () => { await gameAct(inv.id, 'decline'); onClose(); })}>Ahora no</button>
+          <button type="button" className="ad-ghost" disabled={pending} onClick={() => respond(false)}>Ahora no</button>
           <button type="button" className="invite-later" onClick={onClose}>Decidir luego</button>
         </div>
       </div>
