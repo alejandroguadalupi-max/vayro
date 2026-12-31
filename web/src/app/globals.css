@@ -1394,3 +1394,4 @@ nav.main a .badge{position:static;margin-left:6px;display:inline-block;box-shado
 .apperr p{color:var(--mute);margin-top:10px}
 .apperr code{display:block;margin-top:14px;font-size:12px;color:var(--mute);word-break:break-word}
 .apperr .row{justify-content:center;margin-top:20px}
+.ad-person.sending .av{animation:blink 1s infinite}

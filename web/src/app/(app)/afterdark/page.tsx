@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { inviteToPlay } from './actions';
+import { PersonInvite } from './PersonInvite';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 
@@ -43,10 +43,7 @@ export default async function AfterDarkPage({ searchParams }: { searchParams: Pr
             {people.map((p) => (
               <form key={p.id} action={inviteToPlay}>
                 <input type="hidden" name="other" value={p.linked_profile_id} />
-                <button type="submit" className="ad-person">
-                  <Avatar name={p.name} size="md" />
-                  <span>{p.name.split(' ')[0]}</span>
-                </button>
+                <PersonInvite name={p.name} />
               </form>
             ))}
           </div>

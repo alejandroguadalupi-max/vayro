@@ -97,7 +97,7 @@ export function Game({ initial }: { initial: AdState }) {
           <p className="ad-p2">
             {invitedMe
               ? `${otherFirst} te invita a una partida de cartas. Cada uno recibe una carta al azar: si coinciden, AFTER DARK MATCH. Todo es voluntario.`
-              : 'Le ha saltado la invitación en su móvil. En cuanto acepte, os repartimos las cartas.'}
+              : 'Invitación enviada: le salta en su móvil si tiene Vayro abierto, y si no, la verá en sus avisos. En cuanto acepte, os repartimos las cartas aquí mismo.'}
           </p>
           {invitedMe ? (
             <div className="ad-actions">
