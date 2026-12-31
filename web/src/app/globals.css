@@ -931,3 +931,37 @@ select.in{color-scheme:inherit}
 .roul-res.on{color:var(--ink);animation:pop .45s cubic-bezier(.3,1.5,.4,1)}
 
 @media(prefers-reduced-motion:reduce){.ms-knob::after,.pwr-ring,.pass-shine,.pwr-st i{animation:none}.roul-wheel{transition-duration:.01s}.ncard-in{transition:none}}
+
+/* ==========================================================================
+   Conexiones · interés mutuo, avisos
+   ========================================================================== */
+.interest{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh);text-decoration:none;color:inherit;transition:border-color .25s,background .25s}
+.int-ic{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--night) 14%,transparent);color:var(--night)}
+.int-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.int-t b{font-family:var(--ft);font-size:16.5px;letter-spacing:-.01em}
+.int-t>span{font-size:13px;color:var(--mute)}
+.interest.marked{border-color:color-mix(in srgb,var(--night) 45%,var(--line))}
+.interest.marked .int-ic{background:var(--night);color:#fff}
+.interest.mutual{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(135deg,#ff4f86,#8a2bd1) border-box;border:1.5px solid transparent}
+.interest.mutual .int-ic{background:linear-gradient(135deg,#ff4f86,#8a2bd1);color:#fff;animation:pop .5s cubic-bezier(.3,1.6,.4,1)}
+.interest.tease:hover{border-color:color-mix(in srgb,var(--night) 45%,var(--line))}
+.interest.tease>svg:last-child{color:var(--mute);flex:none}
+.ppint{max-width:560px;margin:14px auto 0;padding:0 16px}
+.ppwrap.night .interest{background:#15101c;border-color:#2c1a40;color:#f4f4f6}
+.ppwrap.night .interest .int-t>span{color:#b8a8cc}
+.ppwrap.night .interest.mutual{background:linear-gradient(#15101c,#15101c) padding-box,linear-gradient(135deg,#ff4f86,#8a2bd1) border-box}
+
+.bellbtn{position:relative}
+.bellbtn .badge{position:absolute;top:2px;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--night);color:#fff;font-size:10.5px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 0 2px var(--bg);animation:pop .3s ease-out}
+@media(max-width:420px){header.top .themesw{display:none}}
+.nt-ic{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--stone);color:var(--ink)}
+.nt-ic.mutual{background:linear-gradient(135deg,#ff4f86,#8a2bd1);color:#fff}
+.nt-ic.accepted{background:var(--okbg);color:var(--ok)}
+.nt-ic.request{background:var(--acc2);color:var(--acc-ink)}
+.nt-new{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--night);margin-left:8px;vertical-align:middle}
+
+.mutuals{margin:0 0 18px;padding:16px;border-radius:22px;background:var(--surface);border:1px solid color-mix(in srgb,var(--night) 35%,var(--line))}
+.mutuals .sec-t{display:flex;align-items:center;gap:6px;color:var(--night)}
+.mutuals-row{display:flex;gap:14px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.mutual-chip{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;font-size:13px;font-weight:600;flex:none}
+.mutual-chip .av{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--night)}

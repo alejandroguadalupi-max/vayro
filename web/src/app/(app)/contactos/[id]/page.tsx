@@ -11,6 +11,8 @@ import { asView, VIEW_LABEL } from '@/lib/profile';
 import { Roulette } from '@/components/Roulette';
 import { pairSeed } from '@/lib/night';
 import { ContactForm } from './ContactForm';
+import { InterestButton } from '@/components/InterestButton';
+import { interestWith } from '@/lib/interest';
 
 export const metadata: Metadata = { title: 'Contacto' };
 
@@ -25,6 +27,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const { data } = await supabase.from('contacts').select('*').eq('id', id).maybeSingle();
   if (!data) notFound();
   const c = data as ContactRow;
+  const interest = c.linked_profile_id ? await interestWith(supabase, c.linked_profile_id) : null;
 
   return (
     <div className="wrap page" style={{ maxWidth: 760 }}>
@@ -41,6 +44,17 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           </p>
         </div>
       </div>
+
+      {interest && (
+        <div style={{ marginTop: 16 }}>
+          <InterestButton contactId={c.id} name={c.name} initial={interest} />
+        </div>
+      )}
+      {!c.linked_profile_id && asView(c.mode) === 'night' && (
+        <p className="small mute" style={{ marginTop: 14 }}>
+          {c.name.split(' ')[0]} no tiene Vayro: el «me gustaría volver a verte» privado solo funciona entre cuentas. Pásale tu enlace para que se haga la suya.
+        </p>
+      )}
 
       {(asView(c.mode) === 'night' || c.card?.view === 'night') && (
         <div style={{ marginTop: 16 }}>

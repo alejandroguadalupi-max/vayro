@@ -12,6 +12,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { verifyTapToken } from '@/lib/tokens';
 import { PublicActions, ReportButton, type Viewer } from './PublicActions';
+import { InterestButton } from '@/components/InterestButton';
+import { Icon } from '@/components/Icon';
+import { interestWith, type InterestState } from '@/lib/interest';
 
 type Params = { params: Promise<{ handle: string }>; searchParams: Promise<{ via?: string; t?: string; guardar?: string }> };
 
@@ -48,10 +51,12 @@ export default async function PublicProfilePage({ params, searchParams }: Params
   const viewer: Viewer = !uid ? { kind: 'anon' } : !me ? { kind: 'nouser-profile' } : { kind: 'member', categories: me.categories, myView: activeView(me), name: me.display_name || me.handle, handle: me.handle };
 
   let savedId: string | null = null;
+  let interest: InterestState | null = null;
   if (me && !isOwner) {
     const supabase = await createClient();
     const { data } = await supabase.from('contacts').select('id').eq('linked_profile_id', row.id).maybeSingle();
     savedId = data?.id ?? null;
+    if (savedId && view === 'night') interest = await interestWith(supabase, row.id);
   }
 
   if (!isOwner && row.visit_counter) {
@@ -99,6 +104,22 @@ export default async function PublicProfilePage({ params, searchParams }: Params
           )
         }
       />
+      {!isOwner && view === 'night' && (
+        <div className="ppint">
+          {savedId && interest ? (
+            <InterestButton contactId={savedId} name={pub.name || row.handle} initial={interest} />
+          ) : (
+            <Link className="interest tease" href={me ? `/@${row.handle}?guardar=1` : `/login?next=${encodeURIComponent(`/@${row.handle}?guardar=1`)}`}>
+              <span className="int-ic" aria-hidden><Icon name="heart" /></span>
+              <span className="int-t">
+                <b>¿Te gustaría volver a ver a {firstName}?</b>
+                <span>{me ? 'Guárdale en tu Vayro y márcalo en privado.' : 'Crea tu Vayro gratis, guárdale y márcalo en privado.'} {firstName} solo se entera si también quiere volver a verte.</span>
+              </span>
+              <Icon name="chev" />
+            </Link>
+          )}
+        </div>
+      )}
       <div className="ppfoot">
         <p>Nadie sabe que has abierto esta tarjeta. Vayro no registra quién la ve.</p>
         <p style={{ marginTop: 6 }}>

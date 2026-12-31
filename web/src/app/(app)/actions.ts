@@ -7,6 +7,8 @@ import { getMyProfile, requireProfile } from '@/lib/dal';
 import { activeView, asView, contactSnapshot, meetMode, toPublic, type View } from '@/lib/profile';
 import { resolveProfileById } from '@/lib/public-profile';
 import { localDate } from '@/lib/contacts';
+import { notify } from '@/lib/notify';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { viewSchema } from '@/lib/validation';
 
 export async function signOut() {
@@ -63,9 +65,40 @@ export async function acceptRequest(fd: FormData) {
     .single();
   if (error && error.code !== '23505') throw new Error('No se pudo guardar el contacto.');
   await supabase.from('exchange_requests').delete().eq('id', id);
+  if (r.kind === 'tap' && r.from_profile_id) await connectBack(me, r.from_profile_id, asView(r.view));
   revalidatePath('/panel');
   if (c) redirect(`/contactos/${c.id}?nuevo=1`);
   redirect('/contactos');
+}
+
+/**
+ * Intercambio mutuo: al aceptar a alguien de Vayro, tu tarjeta (en el mismo modo que eligió) entra
+ * también en su agenda y le llega un aviso. Solo se comparte lo que ese modo hace público.
+ */
+async function connectBack(me: Awaited<ReturnType<typeof requireProfile>>, otherId: string, view: View) {
+  const admin = createAdminClient();
+  const { data: other } = await admin.from('profiles').select('id, timezone, categories').eq('id', otherId).maybeSingle();
+  if (!other) return;
+  const pub = toPublic(me, view);
+  const snap = contactSnapshot(pub);
+  const cats = (other.categories as string[] | null) ?? [];
+  const tz = (other.timezone as string) || 'Europe/Madrid';
+  const { error } = await admin.from('contacts').insert({
+    owner_id: other.id,
+    linked_profile_id: me.id,
+    name: pub.name || me.handle,
+    ...snap,
+    links: { ...snap.links, tap: me.handle },
+    category: view === 'business' ? (cats.includes('Business') ? 'Business' : cats[0] ?? 'Business') : cats.includes('Fiesta') ? 'Fiesta' : cats.includes('Social') ? 'Social' : cats[0] ?? 'Social',
+    met_on: localDate(tz),
+    source: 'exchange',
+    card: pub,
+    mode: view,
+  });
+  // 23505: ya te tenía guardado. El aviso sale igual: ha aceptado su solicitud.
+  if (error && error.code !== '23505') return;
+  const name = (me.display_name || me.handle).split(' ')[0];
+  await notify({ profileId: other.id, kind: 'accepted', title: `${name} ha aceptado tu tarjeta`, body: 'Ya estáis conectados: tenéis el perfil del otro en la agenda.', href: '/contactos' });
 }
 
 export async function ignoreRequest(fd: FormData) {
@@ -104,4 +137,27 @@ export async function setPaused(fd: FormData) {
   const supabase = await createClient();
   await supabase.from('profiles').update({ paused: fd.get('paused') === '1' }).eq('id', me.id);
   revalidatePath('/', 'layout');
+}
+
+export type InterestResult = { marked: boolean; mutual: boolean; error?: string };
+
+/** «Me gustaría volver a verte»: privado. Solo si es mutuo se entera la otra persona. */
+export async function toggleInterest(prev: InterestResult, fd: FormData): Promise<InterestResult> {
+  await requireProfile();
+  const supabase = await createClient();
+  // La RLS garantiza que el contacto es mío.
+  const { data: c } = await supabase.from('contacts').select('linked_profile_id').eq('id', String(fd.get('contact') ?? '')).maybeSingle();
+  const other = c?.linked_profile_id as string | null | undefined;
+  if (!other) return { ...prev, error: 'Solo funciona con personas que tienen Vayro.' };
+  if (prev.marked) {
+    const { error } = await supabase.from('interests').delete().eq('to_id', other);
+    if (error) return { ...prev, error: 'No se pudo retirar. Inténtalo de nuevo.' };
+    revalidatePath('/contactos');
+    return { marked: false, mutual: false };
+  }
+  const { data, error } = await supabase.rpc('mark_interest', { p_to: other });
+  if (error) return { ...prev, error: error.message.includes('rate_limited') ? 'Has marcado a mucha gente hoy. Vuelve mañana.' : 'No se pudo guardar. Inténtalo de nuevo.' };
+  revalidatePath('/contactos');
+  revalidatePath('/', 'layout');
+  return { marked: true, mutual: !!data };
 }

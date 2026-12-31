@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server';
 import { dayDiff, localDate, matchesQuery, relativeDay, STATUS_LABEL, STATUSES, type ContactRow, type ContactStatus } from '@/lib/contacts';
 import { AddCategory } from './AddCategory';
 import { MiniCard } from '@/components/ContactCard';
+import { myMutuals } from '@/lib/interest';
 
 export const metadata: Metadata = { title: 'Contactos' };
 
@@ -26,6 +27,8 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const { data, error } = await supabase.from('contacts').select('*').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(5000);
   if (error) throw new Error('No se pudo cargar la agenda.');
   const all = (data ?? []) as ContactRow[];
+  const mutualIds = await myMutuals(supabase);
+  const mutuals = all.filter((c) => c.linked_profile_id && mutualIds.has(c.linked_profile_id));
   const today = localDate(me.timezone);
   const events = [...new Set(all.map((c) => c.event).filter(Boolean))];
 
@@ -63,6 +66,20 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           {all.length > 0 && <a className="btn sec" href={exportHref}><Icon name="dl" />CSV</a>}
         </div>
       </div>
+
+      {mutuals.length > 0 && (
+        <section className="mutuals" aria-label="Interés mutuo">
+          <p className="sec-t" style={{ marginTop: 0 }}><Icon name="heart" size={15} /> Interés mutuo · {mutuals.length}</p>
+          <div className="mutuals-row">
+            {mutuals.map((c) => (
+              <Link key={c.id} href={`/contactos/${c.id}`} className="mutual-chip">
+                <Avatar name={c.name} />
+                <span>{c.name.split(' ')[0]}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {all.length === 0 ? (
         <div className="empty">

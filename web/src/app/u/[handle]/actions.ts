@@ -9,6 +9,7 @@ import { ipHash, verifyTapToken } from '@/lib/tokens';
 import { verifyTurnstile } from '@/lib/turnstile';
 import { localDate } from '@/lib/contacts';
 import { activeView, contactSnapshot, meetMode } from '@/lib/profile';
+import { notify } from '@/lib/notify';
 import { resolveProfile } from '@/lib/public-profile';
 import { firstError, liteRequestSchema, saveFromProfileSchema, viewSchema } from '@/lib/validation';
 
@@ -68,6 +69,7 @@ export async function sendLite(_p: ActionState, fd: FormData): Promise<ActionSta
     consent_at: new Date().toISOString(),
   });
   if (error) return { error: 'No se pudo enviar. Inténtalo de nuevo.' };
+  await notify({ profileId: target.id, kind: 'request', title: `${d.name} te ha enviado su contacto`, body: d.message || 'Decide si lo guardas en tu agenda.', href: '/panel' });
   return { ok: true, message: `${target.display_name.split(' ')[0] || 'La otra persona'} decidirá si te guarda. No verá nada más de ti, y si no lo acepta en 30 días se borra.` };
 }
 
@@ -108,6 +110,7 @@ export async function sendMine(_p: ActionState, fd: FormData): Promise<ActionSta
   });
   if (error?.code === '23505') return { ok: true, message: 'Ya se lo habías enviado. Está pendiente de que lo vea.' };
   if (error) return { error: 'No se pudo enviar.' };
+  await notify({ profileId: target.id, kind: 'request', title: `${(me.display_name || me.handle).split(' ')[0]} te ha enviado su tarjeta Vayro`, body: 'Si la aceptas, quedáis guardados en la agenda del otro.', href: '/panel' });
   return { ok: true, message: okMsg };
 }
 
