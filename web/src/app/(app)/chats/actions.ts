@@ -1,12 +1,20 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { requireProfile } from '@/lib/dal';
+import { getUserId, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { removePhotos, signedUrls, uploadPhoto } from '@/lib/uploads';
 
 export type ChatMsg = { id: string; mine: boolean; body: string; photo: string | null; at: string };
-export type ChatSnapshot = { messages: ChatMsg[]; opened_at: string | null; expires_at: string | null; closed: boolean };
+export type ChatSnapshot = {
+  messages: ChatMsg[];
+  opened_at: string | null;
+  expires_at: string | null;
+  closed: boolean;
+  /** Hasta cuándo ha leído la otra persona (para el «Visto»). */
+  seen_at: string | null;
+  typing: boolean;
+};
 
 /** Abrir (o crear) el chat con una conexión. */
 export async function openChat(fd: FormData) {
@@ -17,22 +25,37 @@ export async function openChat(fd: FormData) {
   redirect(`/chats/${data}`);
 }
 
-/** Mensajes del chat (con URLs temporales para las fotos). */
+/** Mensajes del chat (con URLs temporales para las fotos). Al leerlos, quedan marcados como leídos. */
 export async function chatSnapshot(chatId: string): Promise<ChatSnapshot | null> {
-  const me = await requireProfile();
+  const me = await getUserId();
+  if (!me) return null;
   const supabase = await createClient();
   const { data: c } = await supabase.from('chats').select('id, opened_at, expires_at').eq('id', chatId).maybeSingle();
   if (!c) return null;
   const closed = !!c.expires_at && new Date(c.expires_at as string).getTime() <= Date.now();
-  const { data } = await supabase.from('chat_messages').select('id, sender_id, body, photo_path, created_at').eq('chat_id', chatId).order('created_at').limit(500);
+  const [{ data }, peer] = await Promise.all([
+    supabase.from('chat_messages').select('id, sender_id, body, photo_path, created_at').eq('chat_id', chatId).order('created_at').limit(500),
+    // Sin la última migración no hay «Visto» ni «escribiendo», pero el chat funciona igual.
+    supabase.rpc('chat_peer', { p_chat: chatId }).then((r) => (r.data as { other_read_at: string | null; other_typing: boolean }[] | null)?.[0] ?? null),
+    supabase.rpc('chat_read', { p_chat: chatId }),
+  ]);
   const rows = data ?? [];
   const urls = await signedUrls('chat', rows.map((r) => r.photo_path as string | null).filter((p): p is string => !!p));
   return {
     opened_at: c.opened_at as string | null,
     expires_at: c.expires_at as string | null,
     closed,
-    messages: rows.map((r) => ({ id: r.id as string, mine: r.sender_id === me.id, body: r.body as string, photo: r.photo_path ? urls.get(r.photo_path as string) ?? null : null, at: r.created_at as string })),
+    seen_at: peer?.other_read_at ?? null,
+    typing: !closed && !!peer?.other_typing,
+    messages: rows.map((r) => ({ id: r.id as string, mine: r.sender_id === me, body: r.body as string, photo: r.photo_path ? urls.get(r.photo_path as string) ?? null : null, at: r.created_at as string })),
   };
+}
+
+/** «Escribiendo…» */
+export async function chatTyping(chatId: string): Promise<void> {
+  if (!(await getUserId())) return;
+  const supabase = await createClient();
+  await supabase.rpc('chat_typing', { p_chat: chatId });
 }
 
 const ERR: Record<string, string> = { closed: 'La noche ha terminado: este chat ya está cerrado.', rate_limited: 'Vas muy rápido. Espera unos segundos.', not_connected: 'Ya no estáis conectados.' };

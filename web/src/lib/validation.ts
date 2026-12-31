@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { BLOCK_KEYS, VIEWS } from '@/lib/profile';
 import { HANDLE_RE } from '@/lib/handle';
-import { STATUSES } from '@/lib/contacts';
 
 const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres.`);
 const opt = (max: number) => text(max).optional().default('');
@@ -125,12 +124,9 @@ export const saveFromProfileSchema = z.object({
 
 export const contactSchema = z.object({
   name: text(80).min(1, 'El nombre es obligatorio.'),
-  category: text(30).min(1),
-  status: z.enum(STATUSES),
   met_on: z.iso.date('Fecha no válida.'),
   place: opt(120),
   event: opt(120),
-  tags: chipList(20, 30),
   note: opt(4000),
   reminder_on: z.union([z.iso.date(), z.literal('')]).transform((v) => v || null),
   reminder_text: opt(200),
@@ -142,7 +138,6 @@ export const newContactSchema = z.object({
   link: opt(300),
   phone: phone.optional().default(''),
   email: emailOrEmpty.optional().default(''),
-  category: text(30).min(1),
   place: opt(120),
   event: opt(120),
   note: opt(4000),

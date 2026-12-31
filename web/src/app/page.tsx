@@ -47,7 +47,7 @@ export default function Home() {
             <div className="steps">
               <div className="step"><div className="n">1</div><h3>Acerca</h3><p className="mute">El otro móvil toca tu funda (o escanea tu QR) y abre tu tarjeta en el navegador.</p></div>
               <div className="step"><div className="n">2</div><h3>Guarda</h3><p className="mute">Con un botón guarda tu número en su agenda. Si tiene Vayro, guarda tu tarjeta entera.</p></div>
-              <div className="step"><div className="n">3</div><h3>Recuerda</h3><p className="mute">Dónde os conocisteis, de qué hablasteis y qué día. Todo en tu agenda y tu calendario.</p></div>
+              <div className="step"><div className="n">3</div><h3>Recuerda</h3><p className="mute">Dónde os conocisteis, de qué hablasteis y qué día. Todo en tu agenda.</p></div>
             </div>
           </div>
         </section>

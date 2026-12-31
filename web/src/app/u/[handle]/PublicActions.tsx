@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
-import { SEND_EVENT } from '@/components/GameCard';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { Submit } from '@/components/Submit';
 import { Turnstile } from '@/components/Turnstile';
 import { VIEW_LABEL, type View } from '@/lib/profile';
 import { exchangeCards, reportProfile, sendLite, type ActionState, type ExchangeState } from './actions';
+
+/** Evento para abrir el envío de tarjeta desde otra parte de la página. */
+const SEND_EVENT = 'vayro:send';
 
 export type Viewer = { kind: 'anon' } | { kind: 'nouser-profile' } | { kind: 'member'; myView: View; name: string };
 

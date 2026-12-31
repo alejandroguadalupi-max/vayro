@@ -8,7 +8,7 @@ import { Icon } from '@/components/Icon';
 import { ProfileView } from '@/components/ProfileView';
 import { createClient } from '@/lib/supabase/client';
 import { NIGHT_HIDDEN, SOCIAL_NETWORKS, taglineFor, toPublic, VIEW_LABEL, VIEWS, VIS_KEY, type BlockKey, type ProfileRow, type View } from '@/lib/profile';
-import { COVER_COLORS, GAME_PAIRS, PHRASES, SEEKING_OPTIONS } from '@/lib/phrases';
+import { COVER_COLORS, PHRASES, SEEKING_OPTIONS } from '@/lib/phrases';
 import type { ProfileEdit } from '@/lib/validation';
 import { saveProfile } from './actions';
 
@@ -92,9 +92,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
     setD((x) => ({ ...x, visibility: { ...x.visibility, [m]: { ...x.visibility[m], [b]: on } } }));
   };
   const isVis = (view: View, b: BlockKey) => d.visibility[VIS_KEY[view]][b] && !(view === 'night' && NIGHT_HIDDEN.includes(b));
-  const [ga, setGa] = useState('');
-  const [gb, setGb] = useState('');
-  const addPair = (a: string, b: string) => d.game.length < 8 && set('game', [...d.game, { a, b, pick: null }]);
 
   const save = () =>
     start(async () => {
@@ -126,7 +123,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
     }
   }
 
-  const Section = ({ k, title, children }: { k: BlockKey | 'header' | 'game'; title: string; children: ReactNode }) => (
+  const Section = ({ k, title, children }: { k: BlockKey | 'header'; title: string; children: ReactNode }) => (
     <details
       className="ed"
       open={open.has(k)}
@@ -145,8 +142,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
         <span className="vis">
           {k === 'header' ? (
             <span className="vmini on">Siempre</span>
-          ) : k === 'game' ? (
-            <span className="vmini on night">Night</span>
           ) : (
             <>
               <span className={`vmini night ${isVis('night', k) ? 'on' : ''}`}>N</span>
@@ -156,7 +151,7 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
         </span>
       </summary>
       <div className="body">
-        {k !== 'header' && k !== 'game' && (
+        {k !== 'header' && (
           <div className="vrow">
             {VIEWS.filter((m) => !(m === 'night' && NIGHT_HIDDEN.includes(k))).map((m) => (
               <label key={m}>
@@ -301,46 +296,6 @@ export function ProfileEditor({ profile, initialView }: { profile: ProfileRow; i
                   })}
                 </div>
                 <ChipInput id="ice-own" items={[]} onChange={(v) => v[0] && d.icebreakers.length < 3 && set('icebreakers', [...d.icebreakers, v[0]])} placeholder="Escribe tu propia frase" max={1} maxLen={140} />
-              </>
-            ),
-          })}
-
-          {Section({
-            k: 'game',
-            title: '¿Cuánto coincidimos? (juego de Night)',
-            children: (
-              <>
-                <p className="notice">Si te cuesta arrancar, deja que el juego lo haga por ti: ella elige entre dos opciones, ve al instante cuánto coincidís y te puede mandar el resultado. Marca tu respuesta en cada pregunta.</p>
-                <div className="gedit">
-                  {d.game.length === 0 && <p className="hint">Añade de 3 a 8 preguntas. Abajo tienes ideas.</p>}
-                  {d.game.map((g, i) => (
-                    <div className="grow" key={`${g.a}-${g.b}-${i}`}>
-                      {([0, 1] as const).map((o) => (
-                        <button key={o} type="button" className={`gopt ${g.pick === o ? 'on' : ''}`} aria-pressed={g.pick === o} onClick={() => set('game', d.game.map((x, j) => (j === i ? { ...x, pick: o } : x)))}>
-                          {o === 0 ? g.a : g.b}
-                        </button>
-                      ))}
-                      <button type="button" className="icobtn" aria-label="Quitar" onClick={() => set('game', d.game.filter((_, j) => j !== i))}><Icon name="close" /></button>
-                    </div>
-                  ))}
-                  {d.game.some((g) => g.pick === null) && <p className="hint">Toca tu respuesta en cada fila: las preguntas sin respuesta no se muestran.</p>}
-                </div>
-                {d.game.length < 8 && (
-                  <>
-                    <div className="scroll">
-                      <div className="chips">
-                        {GAME_PAIRS.filter(([a, b]) => !d.game.some((g) => g.a === a && g.b === b)).map(([a, b]) => (
-                          <button key={a + b} type="button" className="chip" onClick={() => addPair(a, b)}>{a} / {b}</button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="duo">
-                      <input className="in" value={ga} maxLength={40} placeholder="Opción A" onChange={(e) => setGa(e.target.value)} aria-label="Opción A" />
-                      <input className="in" value={gb} maxLength={40} placeholder="Opción B" onChange={(e) => setGb(e.target.value)} aria-label="Opción B" />
-                    </div>
-                    <button type="button" className="btn sec sm" style={{ justifySelf: 'start' }} disabled={!ga.trim() || !gb.trim()} onClick={() => { addPair(ga.trim(), gb.trim()); setGa(''); setGb(''); }}><Icon name="plus" />Añadir mi pregunta</button>
-                  </>
-                )}
               </>
             ),
           })}

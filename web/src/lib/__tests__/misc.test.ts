@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contactsToCSV, dayDiff, localDate, matchesQuery, parseLink, relativeDay, type ContactRow } from '@/lib/contacts';
+import { dayDiff, localDate, matchesQuery, parseLink, relativeDay, type ContactRow } from '@/lib/contacts';
 import { handleProblem, normalizeHandle } from '@/lib/handle';
 import { safeNext } from '@/lib/next-path';
 import { ipHash, signTapToken, verifyTapToken } from '@/lib/tokens';
@@ -71,11 +71,6 @@ describe('agenda', () => {
     expect(relativeDay('2026-12-28', '2026-12-29')).toBe('ayer');
     expect(relativeDay('2026-12-30', '2026-12-29')).toBe('mañana');
     expect(localDate('Europe/Madrid', 0, new Date('2026-12-29T23:30:00Z'))).toBe('2026-12-30');
-  });
-  it('CSV escapa comillas y lleva BOM para Excel', () => {
-    const csv = contactsToCSV([contact()], 'https://tap.example');
-    expect(csv.startsWith('\uFEFF')).toBe(true);
-    expect(csv).toContain('"Busca diseñador; enviar ""portfolio"""');
   });
 });
 

@@ -50,8 +50,11 @@ export default async function MyCardPage() {
           <span>Toca o escanea</span>
         </footer>
       </TiltCard>
-      {me.paused && <p className="notice warn" style={{ marginTop: 16 }}>Tu Vayro está en pausa: quien escanee esto solo verá un aviso. <Link href="/panel">Reactivar</Link></p>}
-      <p className="small mute passnote">Que te la escaneen con la cámara o con Vayro. Abre siempre el modo que tengas activo.</p>
+      {me.paused && <p className="notice warn" style={{ marginTop: 16 }}>Tu Vayro está en pausa: quien escanee esto solo verá un aviso. <Link href="/ajustes#pausa">Reactivar</Link></p>}
+      <p className="small mute passnote">Que te la escaneen con la cámara del móvil. Abre siempre tu modo {VIEW_LABEL[view]}.</p>
+      <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}>
+        <Link className="btn sec" href="/escanear"><Icon name="scan" />Escanear la suya</Link>
+      </div>
       <CardTools />
     </div>
   );

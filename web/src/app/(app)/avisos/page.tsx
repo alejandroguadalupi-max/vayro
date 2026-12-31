@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: 'Avisos' };
 
 type N = { id: string; kind: string; title: string; body: string; href: string; read_at: string | null; created_at: string };
 
-const ICON: Record<string, IconName> = { request: 'send', accepted: 'check', mutual: 'heart', play: 'spark', memory: 'spark', achievement: 'trophy', reminder: 'clock', system: 'bell' };
+const ICON: Record<string, IconName> = { request: 'send', accepted: 'check', mutual: 'heart', play: 'cards', chat: 'chat', memory: 'spark', achievement: 'trophy', reminder: 'clock', system: 'bell' };
 
 export default async function NoticesPage() {
   const me = await requireProfile('/avisos');
@@ -25,7 +25,7 @@ export default async function NoticesPage() {
       <div className="ph">
         <div>
           <h1>Avisos</h1>
-          <p>Solicitudes, intercambios aceptados e interés mutuo. Nada más: no te escribimos por cualquier cosa.</p>
+          <p>Solicitudes, conexiones, invitaciones y mensajes.</p>
         </div>
       </div>
       {error ? (

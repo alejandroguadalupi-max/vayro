@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { requireProfile } from '@/lib/dal';
+import { activeView } from '@/lib/profile';
 import { NewContactForm } from './NewContactForm';
 
 export const metadata: Metadata = { title: 'Añadir contacto' };
@@ -21,7 +22,7 @@ export default async function NewContactPage({ searchParams }: { searchParams: P
         {sp.desde === 'qr' ? 'Hemos leído su QR. Revisa los datos y guarda dónde os conocisteis.' : 'Para gente sin Vayro. Si tiene QR, es más rápido escanearlo.'}
       </p>
       {sp.desde !== 'qr' && <Link className="btn sec wide" style={{ marginTop: 16 }} href="/escanear"><Icon name="scan" />Escanear su QR</Link>}
-      <NewContactForm categories={me.categories} initial={initial} />
+      <NewContactForm initial={initial} night={activeView(me) === 'night'} />
     </div>
   );
 }

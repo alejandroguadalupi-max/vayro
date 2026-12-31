@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Icon } from '@/components/Icon';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { chatSnapshot } from '../actions';
@@ -16,19 +14,16 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   const supabase = await createClient();
   const { data: c } = await supabase.from('chats').select('a_id, b_id').eq('id', id).maybeSingle();
   if (!c) notFound();
-  const other = c.a_id === me.id ? c.b_id : c.a_id;
-  const [{ data: contact }, snap] = await Promise.all([
+  const other = (c.a_id === me.id ? c.b_id : c.a_id) as string;
+  const [{ data: contact }, { data: prof }, snap] = await Promise.all([
     supabase.from('contacts').select('id, name').eq('linked_profile_id', other).maybeSingle(),
+    supabase.rpc('my_chats').then((r) => ({ data: ((r.data ?? []) as { chat_id: string; other_name: string; other_photo: string | null }[]).find((x) => x.chat_id === id) ?? null })),
     chatSnapshot(id),
   ]);
   if (!snap) notFound();
   return (
-    <div className="wrap page chatpage">
-      <div className="row between" style={{ marginBottom: 10 }}>
-        <Link className="btn ghost sm" href="/chats" style={{ paddingLeft: 0 }}><Icon name="back" />Chats</Link>
-        {contact && <Link className="btn ghost sm" href={`/contactos/${contact.id}`}>Ver ficha</Link>}
-      </div>
-      <Chat chatId={id} name={contact?.name ?? 'Tu conexión'} initial={snap} />
+    <div className="igpage">
+      <Chat chatId={id} name={contact?.name ?? prof?.other_name ?? 'Tu conexión'} photo={prof?.other_photo ?? null} otherId={other} contactId={contact?.id ?? null} initial={snap} />
     </div>
   );
 }

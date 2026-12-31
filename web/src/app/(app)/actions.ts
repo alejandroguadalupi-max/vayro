@@ -26,13 +26,12 @@ export async function setView(fd: FormData) {
   revalidatePath('/', 'layout');
 }
 
-/** Aceptar una solicitud: crea el contacto con lo que la otra persona eligió compartir. */
-export async function acceptRequest(fd: FormData) {
+/** Guarda una solicitud en mi agenda (con lo que la otra persona eligió compartir) y, si tiene Vayro, cierra el intercambio. */
+async function saveRequest(id: string): Promise<{ contactId?: string; name?: string }> {
   const me = await requireProfile();
-  const id = String(fd.get('id') ?? '');
   const supabase = await createClient();
   const { data: r } = await supabase.from('exchange_requests').select('*').eq('id', id).maybeSingle();
-  if (!r) return;
+  if (!r) return {};
 
   let fields: Record<string, unknown> = {
     name: r.name,
@@ -65,9 +64,31 @@ export async function acceptRequest(fd: FormData) {
   if (error && error.code !== '23505') throw new Error('No se pudo guardar el contacto.');
   await supabase.from('exchange_requests').delete().eq('id', id);
   if (r.kind === 'tap' && r.from_profile_id) await connectBack(me, r.from_profile_id, asView(r.view));
+  revalidatePath('/contactos');
   revalidatePath('/panel');
-  if (c) redirect(`/contactos/${c.id}?nuevo=1`);
+  let contactId = c?.id as string | undefined;
+  if (!contactId && r.from_profile_id) {
+    const { data: old } = await supabase.from('contacts').select('id').eq('linked_profile_id', r.from_profile_id).maybeSingle();
+    contactId = old?.id as string | undefined;
+  }
+  return { contactId, name: String(fields.name ?? r.name) };
+}
+
+/** Aceptar una solicitud desde la lista: guarda y abre la ficha. */
+export async function acceptRequest(fd: FormData) {
+  const { contactId } = await saveRequest(String(fd.get('id') ?? ''));
+  if (contactId) redirect(`/contactos/${contactId}?nuevo=1`);
   redirect('/contactos');
+}
+
+/** Aceptar desde una notificación emergente, sin salir de donde estás. */
+export async function acceptRequestQuick(id: string): Promise<{ ok: boolean; contactId?: string; name?: string }> {
+  try {
+    const r = await saveRequest(id);
+    return { ok: !!r.contactId, ...r };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export async function ignoreRequest(fd: FormData) {
@@ -75,6 +96,7 @@ export async function ignoreRequest(fd: FormData) {
   const supabase = await createClient();
   await supabase.from('exchange_requests').delete().eq('id', String(fd.get('id') ?? ''));
   revalidatePath('/panel');
+  revalidatePath('/contactos');
 }
 
 export async function blockRequest(fd: FormData) {
@@ -90,6 +112,7 @@ export async function blockRequest(fd: FormData) {
   });
   await supabase.from('exchange_requests').delete().eq('id', r.id);
   revalidatePath('/panel');
+  revalidatePath('/contactos');
 }
 
 export async function reminderDone(fd: FormData) {

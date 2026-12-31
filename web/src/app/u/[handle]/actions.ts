@@ -70,7 +70,7 @@ export async function sendLite(_p: ActionState, fd: FormData): Promise<ActionSta
     consent_at: new Date().toISOString(),
   });
   if (error) return { error: 'No se pudo enviar. Inténtalo de nuevo.' };
-  await notify({ profileId: target.id, kind: 'request', title: `${d.name} te ha enviado su contacto`, body: d.message || 'Decide si lo guardas en tu agenda.', href: '/panel' });
+  await notify({ profileId: target.id, kind: 'request', title: `${d.name} te ha enviado su contacto`, body: d.message || 'Decide si lo guardas en tu agenda.', href: '/contactos' });
   return { ok: true, message: `${target.display_name.split(' ')[0] || 'La otra persona'} decidirá si te guarda. No verá nada más de ti, y si no lo acepta en 30 días se borra.` };
 }
 
@@ -157,7 +157,7 @@ export async function exchangeCards(_p: ExchangeState, fd: FormData): Promise<Ex
     consent_at: new Date().toISOString(),
   });
   if (re && re.code !== '23505') return { ok: true, contactId: c.id, message: `${savedOnly} No se pudo enviar la tuya; inténtalo más tarde.` };
-  if (!re) await notify({ profileId: r.row.id, kind: 'request', title: `${(me.display_name || me.handle).split(' ')[0]} quiere intercambiar tarjetas`, body: message || 'Si la aceptas, quedáis guardados en la agenda del otro.', href: '/panel' });
+  if (!re) await notify({ profileId: r.row.id, kind: 'request', title: `${(me.display_name || me.handle).split(' ')[0]} quiere intercambiar tarjetas`, body: message || 'Si la aceptas, quedáis guardados en la agenda del otro.', href: '/contactos' });
   return { ok: true, contactId: c.id, message: okMsg };
 }
 

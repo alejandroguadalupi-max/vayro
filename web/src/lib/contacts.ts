@@ -62,19 +62,6 @@ export function parseLink(raw: string, siteHost: string): { links: ContactLinks;
   return null;
 }
 
-const csvq = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-
-export function contactsToCSV(list: ContactRow[], siteUrl: string): string {
-  const head = ['Nombre', 'Categoría', 'Estado', 'Fecha', 'Lugar', 'Evento', 'Etiquetas', 'Nota', 'Recordatorio', 'Instagram', 'LinkedIn', 'Email', 'Teléfono', 'Web', 'Perfil Vayro'];
-  const rows = list.map((c) =>
-    [c.name, c.category, STATUS_LABEL[c.status], c.met_on, c.place, c.event, c.tags.join(' | '), c.note,
-      c.reminder_on && !c.reminder_done ? `${c.reminder_on} ${c.reminder_text}` : '',
-      c.links.instagram, c.links.linkedin, c.links.email, c.links.phone || c.links.whatsapp, c.links.web, c.links.tap ? `${siteUrl}/@${c.links.tap}` : '']
-      .map(csvq).join(','),
-  );
-  return '\uFEFF' + [head.map(csvq).join(','), ...rows].join('\r\n');
-}
-
 /** Fecha local YYYY-MM-DD en la zona horaria dada. */
 export function localDate(timeZone: string, offsetDays = 0, at = new Date()): string {
   const d = new Date(at.getTime() + offsetDays * 864e5);

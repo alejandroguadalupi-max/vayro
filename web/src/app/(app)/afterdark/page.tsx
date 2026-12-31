@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
+import { inviteToPlay } from './actions';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 
@@ -14,8 +16,13 @@ export default async function AfterDarkPage({ searchParams }: { searchParams: Pr
   const me = await requireProfile('/afterdark');
   const { error } = await searchParams;
   const supabase = await createClient();
-  const { data, error: e } = await supabase.rpc('ad_my_games');
+  const [{ data, error: e }, { data: conn }] = await Promise.all([supabase.rpc('ad_my_games'), supabase.rpc('my_connections')]);
   const games = (data ?? []) as Row[];
+  const ids = ((conn ?? []) as { profile_id: string }[]).map((r) => r.profile_id);
+  const { data: cs } = ids.length
+    ? await supabase.from('contacts').select('id,name,linked_profile_id').in('linked_profile_id', ids).order('created_at', { ascending: false }).limit(24)
+    : { data: [] };
+  const people = (cs ?? []) as { id: string; name: string; linked_profile_id: string }[];
   const pending = games.filter((g) => g.status === 'invited' && g.invited_me);
   const rest = games.filter((g) => !pending.includes(g));
 
@@ -28,11 +35,22 @@ export default async function AfterDarkPage({ searchParams }: { searchParams: Pr
         {error && <p className="notice bad" style={{ marginTop: 14 }}>{error}</p>}
         {e && <p className="notice warn" style={{ marginTop: 14 }}>AFTER DARK aún no está activo: falta un paso de configuración en la base de datos.</p>}
 
-        <div className="ad-how">
-          <span><b>1</b>Intercambiad tarjetas</span>
-          <span><b>2</b>Invítale desde su ficha o desde Chats</span>
-          <span><b>3</b>Revelad las cartas a la vez</span>
-        </div>
+        <p className="ad-sec">¿Con quién juegas?</p>
+        {people.length === 0 ? (
+          <p className="ad-p2">Primero intercambia tarjetas con alguien que tenga Vayro: en cuanto los dos estéis en la agenda del otro, aparecerá aquí.</p>
+        ) : (
+          <div className="ad-people">
+            {people.map((p) => (
+              <form key={p.id} action={inviteToPlay}>
+                <input type="hidden" name="other" value={p.linked_profile_id} />
+                <button type="submit" className="ad-person">
+                  <Avatar name={p.name} size="md" />
+                  <span>{p.name.split(' ')[0]}</span>
+                </button>
+              </form>
+            ))}
+          </div>
+        )}
 
         {pending.length > 0 && (
           <>
@@ -50,7 +68,7 @@ export default async function AfterDarkPage({ searchParams }: { searchParams: Pr
 
         <p className="ad-sec">Tus partidas</p>
         {rest.length === 0 ? (
-          <p className="ad-p2">Aún no has jugado. Abre la ficha de alguien con quien hayas intercambiado tarjetas y pulsa «Jugar AFTER DARK».</p>
+          <p className="ad-p2">Aún no has jugado. Toca a alguien de arriba y le saltará la invitación en su móvil.</p>
         ) : (
           <div className="ad-rows">
             {rest.map((g) => (

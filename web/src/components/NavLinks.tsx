@@ -2,25 +2,29 @@
 
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
+import type { View } from '@/lib/profile';
 import { Icon, type IconName } from './Icon';
+import { LiveBadge } from './Live';
 
-const DESKTOP = [
-  { href: '/panel', label: 'Panel' },
-  { href: '/contactos', label: 'Contactos' },
-  { href: '/calendario', label: 'Calendario' },
-  { href: '/chats', label: 'Chats' },
-  { href: '/afterdark', label: 'After Dark' },
-  { href: '/liga', label: 'Liga' },
-  { href: '/editor', label: 'Perfil' },
-] as const;
+type Item = { href: string; label: string; icon: IconName; main?: boolean; badge?: 'chats' };
 
-const TABS = [
-  { href: '/panel', label: 'Inicio', icon: 'home' },
-  { href: '/contactos', label: 'Contactos', icon: 'people' },
-  { href: '/escanear', label: 'Escanear', icon: 'scan', main: true },
-  { href: '/calendario', label: 'Calendario', icon: 'cal' },
-  { href: '/chats', label: 'Chats', icon: 'chat' },
-] as const satisfies readonly { href: string; label: string; icon: IconName; main?: boolean }[];
+// Cada modo tiene su propia web: lo que no sirve en ese modo no aparece.
+const NAV: Record<View, Item[]> = {
+  night: [
+    { href: '/panel', label: 'Inicio', icon: 'home' },
+    { href: '/contactos', label: 'Personas', icon: 'people' },
+    { href: '/qr', label: 'Tarjeta', icon: 'qr', main: true },
+    { href: '/chats', label: 'Chats', icon: 'chat', badge: 'chats' },
+    { href: '/afterdark', label: 'After Dark', icon: 'cards' },
+  ],
+  business: [
+    { href: '/panel', label: 'Inicio', icon: 'home' },
+    { href: '/contactos', label: 'Contactos', icon: 'people' },
+    { href: '/qr', label: 'Tarjeta', icon: 'qr', main: true },
+    { href: '/escanear', label: 'Escanear', icon: 'scan' },
+    { href: '/editor', label: 'Perfil', icon: 'user' },
+  ],
+};
 
 const isOn = (path: string, href: string) => path === href || path.startsWith(href + '/');
 
@@ -30,13 +34,14 @@ function Pending() {
   return <span aria-hidden className={`pend ${pending ? 'on' : ''}`} />;
 }
 
-export function NavLinks() {
+export function NavLinks({ view }: { view: View }) {
   const path = usePathname();
   return (
     <nav className="main" aria-label="Principal">
-      {DESKTOP.map((l) => (
+      {NAV[view].map((l) => (
         <Link key={l.href} href={l.href} className={isOn(path, l.href) ? 'on' : ''} aria-current={isOn(path, l.href) ? 'page' : undefined}>
           {l.label}
+          {l.badge && <LiveBadge kind={l.badge} />}
           <Pending />
         </Link>
       ))}
@@ -44,13 +49,15 @@ export function NavLinks() {
   );
 }
 
-export function TabBar() {
+export function TabBar({ view }: { view: View }) {
   const path = usePathname();
+  // En una conversación o una partida, la barra estorba: fuera.
+  if (/^\/(chats|afterdark)\/[^/]+/.test(path)) return null;
   return (
     <nav className="tabs" aria-label="Navegación">
-      {TABS.map((l) => (
-        <Link key={l.href} href={l.href} className={`${isOn(path, l.href) ? 'on' : ''} ${'main' in l ? 'tapbtn' : ''}`} aria-current={isOn(path, l.href) ? 'page' : undefined}>
-          {'main' in l ? <span className="c"><Icon name={l.icon} /></span> : <Icon name={l.icon} />}
+      {NAV[view].map((l) => (
+        <Link key={l.href} href={l.href} className={`${isOn(path, l.href) ? 'on' : ''} ${l.main ? 'tapbtn' : ''}`} aria-current={isOn(path, l.href) ? 'page' : undefined}>
+          {l.main ? <span className="c"><Icon name={l.icon} /></span> : <span className="ti"><Icon name={l.icon} />{l.badge && <LiveBadge kind={l.badge} />}</span>}
           {l.label}
           <Pending />
         </Link>

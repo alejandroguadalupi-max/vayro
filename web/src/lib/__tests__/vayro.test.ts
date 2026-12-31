@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { heat, monthGrid, monthLabel, shiftMonth, streak } from '@/lib/calendar';
-import { periodStart, withPlaces, type RankRow } from '@/lib/league';
 import { classifyScan } from '@/lib/scan';
 import { fold, parseVcard, vcardFromPublic } from '@/lib/vcard';
-import { contactSnapshot, DEFAULT_VISIBILITY, meetMode, toPublic, type ProfileRow } from '@/lib/profile';
+import { contactSnapshot, DEFAULT_VISIBILITY, toPublic, type ProfileRow } from '@/lib/profile';
 
 const HOSTS = ['vayro-kappa.vercel.app'];
 
@@ -22,42 +20,6 @@ describe('escanear QR', () => {
     const r = classifyScan('BEGIN:VCARD\nVERSION:3.0\nN:Pérez;Ana;;;\nFN:Ana Pérez\nTEL;TYPE=CELL:+34 611 22 33 44\nEMAIL:ana@x.es\nEND:VCARD', HOSTS);
     expect(r).toEqual({ kind: 'vcard', name: 'Ana Pérez', phone: '+34 611 22 33 44', email: 'ana@x.es' });
     expect(parseVcard('BEGIN:VCARD\nN:Ruiz;Leo;;;\nEND:VCARD')?.name).toBe('Leo Ruiz');
-  });
-});
-
-describe('calendario', () => {
-  it('cubre el mes en semanas de lunes a domingo', () => {
-    const g = monthGrid('2026-12');
-    expect(g[0][0].date).toBe('2026-11-30');
-    expect(g.flat().filter((c) => c.inMonth)).toHaveLength(31);
-    expect(g.every((w) => w.length === 7)).toBe(true);
-  });
-  it('mueve meses y pone nombre', () => {
-    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
-    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
-    expect(monthLabel('2026-12')).toMatch(/^Diciembre/);
-  });
-  it('intensidad y racha', () => {
-    expect([0, 1, 2, 4, 9].map(heat)).toEqual([0, 1, 2, 3, 4]);
-    expect(streak(new Set(['2026-12-28', '2026-12-29', '2026-12-30']), '2026-12-30')).toBe(3);
-    expect(streak(new Set(['2026-12-28', '2026-12-29']), '2026-12-30')).toBe(2);
-    expect(streak(new Set(['2026-12-27']), '2026-12-30')).toBe(0);
-  });
-});
-
-describe('liga', () => {
-  it('periodos', () => {
-    expect(periodStart('semana', '2026-12-30')).toBe('2026-12-28');
-    expect(periodStart('mes', '2026-12-30')).toBe('2026-12-01');
-  });
-  it('empates comparten puesto', () => {
-    const r = (id: string, points: number, nights: number): RankRow => ({ profile_id: id, handle: id, display_name: id, photo_url: null, points, nights });
-    expect(withPlaces([r('a', 5, 2), r('b', 5, 2), r('c', 3, 1)]).map((x) => x.place)).toEqual([1, 1, 3]);
-  });
-  it('un encuentro cuenta como Night si cualquiera de los dos estaba en Night', () => {
-    expect(meetMode('business', 'night')).toBe('night');
-    expect(meetMode('night', 'business')).toBe('night');
-    expect(meetMode('business', 'business')).toBe('business');
   });
 });
 

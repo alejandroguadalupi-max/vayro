@@ -19,7 +19,7 @@ export default async function ScanPage() {
       <div className="card flat" style={{ marginTop: 18 }}>
         <h3>¿Dónde está su QR?</h3>
         <ul className="small" style={{ margin: '10px 0 0', paddingLeft: 18, display: 'grid', gap: 6 }}>
-          <li><b>Si tiene Vayro:</b> que abra Vayro y pulse <b>Mi tarjeta</b> (arriba a la derecha). También vale el QR impreso en la caja de su funda.</li>
+          <li><b>Si tiene Vayro:</b> que abra Vayro y pulse <b>Tarjeta</b>, el botón central de abajo.</li>
           <li><b>Si no tiene Vayro:</b> muchos móviles enseñan un QR de contacto. Lo leemos y rellenamos su nombre y teléfono por ti.</li>
           <li><b>¿Lo prefieres al revés?</b> Enséñale <Link href="/qr">tu QR</Link>: lo puede leer con la cámara normal, sin instalar nada.</li>
         </ul>

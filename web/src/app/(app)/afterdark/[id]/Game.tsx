@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { isLive, RARITY_LABEL, type AdCard, type AdState } from '@/lib/afterdark';
 import { gameAct, gameState, inviteToPlay } from '../actions';
+import { openChat } from '../../chats/actions';
 import { MemoryForm } from '../../recuerdos/MemoryForm';
 
 export function AdCardView({ card, flipped, delay = 0, label }: { card: AdCard | null; flipped: boolean; delay?: number; label?: string }) {
@@ -38,7 +39,7 @@ export function Game({ initial }: { initial: AdState }) {
   const [pending, start] = useTransition();
   // Fases de la revelación: las cartas giran y después aparece el resultado.
   const [stage, setStage] = useState<'hidden' | 'flip' | 'result'>(initial.status === 'revealed' || initial.status === 'done' ? 'result' : 'hidden');
-  const prevStatus = useRef(initial.status);
+  const [leaving, setLeaving] = useState(false);
 
   const me = s.players.find((p) => p.id === s.me)!;
   const other = s.players.find((p) => p.id !== s.me)!;
@@ -50,20 +51,23 @@ export function Game({ initial }: { initial: AdState }) {
       if (document.visibilityState !== 'visible') return;
       const n = await gameState(s.id);
       if (n) setS(n);
-    }, 2000);
+    }, 1500);
     return () => window.clearInterval(t);
   }, [s.id, s.status]);
 
+  // Revelación: las cartas giran y, al terminar el giro, aparece el resultado.
+  // Se decide por el estado (no por el anterior), así nunca se queda a medias.
+  const shown = s.status === 'revealed' || s.status === 'done';
   useEffect(() => {
-    if (prevStatus.current !== 'revealed' && s.status === 'revealed') {
-      setStage('flip');
+    if (!shown || stage === 'result') return;
+    if (stage === 'hidden') {
       navigator.vibrate?.(s.match ? [40, 80, 40, 80, 120] : [20, 60, 20]);
-      const t = window.setTimeout(() => setStage('result'), 1600);
-      prevStatus.current = s.status;
-      return () => window.clearTimeout(t);
+      const f = window.requestAnimationFrame(() => setStage('flip'));
+      return () => window.cancelAnimationFrame(f);
     }
-    prevStatus.current = s.status;
-  }, [s.status, s.match]);
+    const t = window.setTimeout(() => setStage('result'), 1400);
+    return () => window.clearTimeout(t);
+  }, [shown, stage, s.match]);
 
   const act = (a: Parameters<typeof gameAct>[1]) =>
     start(async () => {
@@ -77,9 +81,7 @@ export function Game({ initial }: { initial: AdState }) {
     <div className={`ad ${s.match && stage === 'result' ? 'is-match' : ''}`}>
       <header className="ad-top">
         <span className="ad-brand">VAYRO <b>AFTER DARK</b></span>
-        {isLive(s.status) && (
-          <button type="button" className="ad-ghost" onClick={() => act('leave')} disabled={pending}>Salir</button>
-        )}
+        <Link className="ad-ghost" href="/afterdark">Partidas</Link>
       </header>
 
       <div className="ad-players">
@@ -95,7 +97,7 @@ export function Game({ initial }: { initial: AdState }) {
           <p className="ad-p2">
             {invitedMe
               ? `${otherFirst} te invita a una partida de cartas. Cada uno recibe una carta al azar: si coinciden, AFTER DARK MATCH. Todo es voluntario.`
-              : 'Le ha llegado tu invitación. En cuanto acepte, os repartimos las cartas.'}
+              : 'Le ha saltado la invitación en su móvil. En cuanto acepte, os repartimos las cartas.'}
           </p>
           {invitedMe ? (
             <div className="ad-actions">
@@ -121,7 +123,10 @@ export function Game({ initial }: { initial: AdState }) {
               <div className="ad-actions"><button type="button" className="ad-btn" onClick={() => act('ready')} disabled={pending}>Reveal cards</button></div>
             </>
           ) : (
-            <p className="ad-p2">Listo. Esperando a que {otherFirst} pulse «Reveal cards»…</p>
+            <>
+              <p className="ad-p2">Listo. Las cartas se giran en cuanto {otherFirst} pulse «Reveal cards».</p>
+              <div className="ad-wait" aria-hidden><i /><i /><i /></div>
+            </>
           )}
         </section>
       )}
@@ -170,13 +175,27 @@ export function Game({ initial }: { initial: AdState }) {
                   <MemoryForm partnerId={other.id} partnerName={otherFirst} gameId={s.id} title={`${s.match ? 'AFTER DARK MATCH' : 'AFTER DARK'} · ${me.card?.name ?? ''}${s.challenge ? ` · ${s.challenge.title}` : ''}`} dark />
                   <div className="ad-actions">
                     <form action={inviteToPlay}><input type="hidden" name="other" value={other.id} /><button className="ad-btn" type="submit">Otra partida</button></form>
-                    <Link className="ad-ghost" href="/chats">Volver a conexiones</Link>
+                    <form action={openChat}><input type="hidden" name="other" value={other.id} /><button className="ad-ghost" type="submit">Escribirle</button></form>
                   </div>
                 </div>
               )}
             </div>
           )}
         </section>
+      )}
+
+      {isLive(s.status) && (
+        <div className="ad-leave">
+          {leaving ? (
+            <>
+              <span>¿Terminar la partida para los dos?</span>
+              <button type="button" className="ad-ghost" onClick={() => act('leave')} disabled={pending}>Sí, terminar</button>
+              <button type="button" className="ad-ghost" onClick={() => setLeaving(false)}>No</button>
+            </>
+          ) : (
+            <button type="button" className="ad-link" onClick={() => setLeaving(true)}>Terminar partida</button>
+          )}
+        </div>
       )}
 
       {(s.status === 'declined' || s.status === 'cancelled') && (

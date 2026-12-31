@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Submit } from '@/components/Submit';
 import { PauseToggle } from '@/components/PauseToggle';
-import { ThemePicker } from '@/components/ThemeToggle';
+import { Icon } from '@/components/Icon';
 import { getHasPassword, getUserEmail, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { SITE_HOST } from '@/lib/env';
@@ -29,20 +29,24 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="wrap page">
       <div className="ph">
-        <div><h1>Ajustes</h1><p>Cuenta, privacidad y tus datos.</p></div>
+        <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
+          <Avatar name={me.display_name || me.handle} photoUrl={me.photo_url} size="md" />
+          <div><h1 style={{ fontSize: 30 }}>{me.display_name || `@${me.handle}`}</h1><p className="mute">@{me.handle}</p></div>
+        </div>
         <div className="row">
           {adm && <Link className="btn ghost" href="/admin">Administración</Link>}
           <form action={signOut}><Submit className="btn sec" pendingText="Saliendo…">Cerrar sesión</Submit></form>
         </div>
       </div>
+      <div className="quick">
+        <Link href="/editor"><Icon name="user" /><span>Editar perfil</span></Link>
+        <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
+        <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
+        <Link href="/afterdark"><Icon name="cards" /><span>After Dark</span></Link>
+      </div>
       {reset && <p className="notice" style={{ marginBottom: 16 }}>Has entrado con un código. Crea tu contraseña nueva en «Contraseña».</p>}
       <div className="grid2" style={{ alignItems: 'start' }}>
         <div className="stack">
-          <div className="card">
-            <h3>Apariencia</h3>
-            <p className="mute small" style={{ marginTop: 4, marginBottom: 14 }}>En automático sigue el modo de tu móvil.</p>
-            <ThemePicker />
-          </div>
           <div className="card">
             <h3>Cuenta</h3>
             <p className="small mute" style={{ marginTop: 4 }}>Accedes con <b>{email}</b>.</p>
