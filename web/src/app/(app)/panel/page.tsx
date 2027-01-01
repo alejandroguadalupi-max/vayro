@@ -72,7 +72,7 @@ export default async function PanelPage() {
           )}
           <span>
             {crew.length > 0
-              ? `${crew.length === 1 ? crew[0].name : crew.length === 2 ? `${crew[0].name} y ${crew[1].name}` : `${crew[0].name} y ${crew.length - 1} más`} de tu liga ${crew.length === 1 ? 'sale' : 'salen'}`
+              ? `${crew.length === 1 ? crew[0].name : crew.length === 2 ? `${crew[0].name} y ${crew[1].name}` : `${crew[0].name} y ${crew.length - 1} más`} de tu grupo ${crew.length === 1 ? 'sale' : 'salen'}`
               : going > 0
                 ? `${going} ${going === 1 ? 'persona sale' : 'personas salen'} en Las Palmas`
                 : 'Mira quién sale en Las Palmas'}

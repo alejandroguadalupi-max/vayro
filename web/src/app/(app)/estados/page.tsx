@@ -61,7 +61,7 @@ export default async function StatusesPage() {
             title="Hoy"
           />
           <p className="sx-priv" style={{ marginTop: 4 }}>
-            <Icon name="lock" size={12} /> Tus estados los ve tu gente (Liga y conexiones) y, si vas con tu nombre a una discoteca, quienes también van allí esa noche.
+            <Icon name="lock" size={12} /> Tus estados los ve tu gente (tu grupo y tus contactos) y, si vas con tu nombre a una discoteca, quienes también van allí esa noche.
           </p>
           <section className="arch">
             <h2>Tu archivo <small>{list.length} {list.length === 1 ? 'foto' : 'fotos'}</small></h2>

@@ -48,7 +48,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
     .map((v) => ({ id: v.id, name: v.name, lat: v.lat, lng: v.lng, zone: 'lpa', club: v.kind === 'disco' || v.kind === 'fiesta', featured: !!v.featured, promo: v.promo ?? '', tickets_url: v.tickets_url ?? '', addr: v.tags?.addr ?? '', what: v.tags?.what ?? '' }));
   const inLpa = new Set(spots.map((s) => s.id));
 
-  // Tu liga: tus colegas de fiesta y a cuánta gente han conocido este mes.
+  // Tu grupo: tus colegas de fiesta y a cuánta gente han conocido este mes.
   const lgs = (leagues.error ? [] : leagues.data ?? []) as { id: string; name: string }[];
   const month = `${today.slice(0, 8)}01`;
   const ranks = await Promise.all(lgs.slice(0, 10).map((l) => supabase.rpc('league_ranking', { p_league: l.id, p_since: month }).then((r) => (r.error ? [] : r.data ?? []) as Rank[])));
@@ -59,6 +59,8 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
     if (!prev || prev.points < r.points) crewMap.set(r.profile_id, { id: r.profile_id, name: (r.display_name || r.handle).split(' ')[0], photo: r.photo_url, points: r.points });
   }
   const crew = [...crewMap.values()];
+  // Gente en común: tus contactos, tu grupo y a quien le has dado me gusta.
+  const cts = await supabase.from('contacts').select('linked_profile_id').not('linked_profile_id', 'is', null).limit(3000);
   const likes = Object.fromEntries([...(await myLikes(supabase).catch(() => new Map<string, { mutual: boolean }>())).entries()].map(([k, v]) => [k, v.mutual]));
 
   const myPlans: MyPlan[] = ((mine.error ? [] : mine.data ?? []) as unknown as PlanRow[])
@@ -78,6 +80,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       leagueName={lgs.length === 1 ? lgs[0].name : null}
       crew={crew}
       likes={likes}
+      known={[...new Set([...((cts.data ?? []) as { linked_profile_id: string }[]).map((c) => c.linked_profile_id), ...crew.map((c) => c.id), ...Object.keys(likes)])]}
       parties={(nights.error ? [] : nights.data ?? []) as Party[]}
       initialNight={{ night, rows: ((tonight.error ? [] : tonight.data ?? []) as NightRow[]).filter((r) => inLpa.has(r.venue_id)), crush: (crush.error ? [] : crush.data ?? []) as Crush[] }}
       feed={(feed.error ? [] : feed.data ?? []) as FeedItem[]}

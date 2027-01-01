@@ -1,0 +1,129 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { requireProfile } from '@/lib/dal';
+import { createClient } from '@/lib/supabase/server';
+import { removePhotos, signedUrls, uploadPhoto } from '@/lib/uploads';
+
+export type LeagueState = { error?: string };
+
+const JOIN_ERR: Record<string, string> = {
+  invalid: 'Ese código no existe. Revisa que esté bien escrito.',
+  full: 'Ese grupo ya está lleno (30 personas).',
+  limit: 'Ya estás en 10 grupos: sal de alguno para entrar en otro.',
+};
+
+const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
+const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+export async function createLeague(_p: LeagueState, fd: FormData): Promise<LeagueState> {
+  await requireProfile();
+  const name = String(fd.get('name') ?? '').trim().slice(0, 40);
+  if (!name) return { error: 'Ponle un nombre al grupo.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('create_league', { p_name: name });
+  if (error || !data) return { error: 'No se pudo crear el grupo.' };
+  if (data === 'limit') return { error: JOIN_ERR.limit };
+  revalidatePath('/grupo');
+  redirect(`/grupo?g=${data}`);
+}
+
+export async function joinLeague(_p: LeagueState, fd: FormData): Promise<LeagueState> {
+  await requireProfile();
+  const code = String(fd.get('code') ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (code.length !== 6) return { error: 'El código tiene 6 letras y números.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('join_league', { p_code: code });
+  if (error) return { error: 'No se pudo entrar en el grupo.' };
+  if (data !== 'ok' && data !== 'already') return { error: JOIN_ERR[data as string] ?? 'No se pudo entrar en el grupo.' };
+  revalidatePath('/grupo');
+  redirect(`/grupo?g=${code}`);
+}
+
+export async function leaveLeague(fd: FormData) {
+  await requireProfile();
+  const supabase = await createClient();
+  await supabase.rpc('leave_league', { p_league: String(fd.get('id') ?? '') });
+  revalidatePath('/grupo');
+  redirect('/grupo');
+}
+
+/** «Salgo y voy a X» esa noche (o «no salgo» con venue = null). */
+export async function groupVote(league: string, night: string, venue: string | null): Promise<{ ok: boolean; error?: string }> {
+  await requireProfile();
+  if (!isId(league) || !isDay(night)) return { ok: false, error: 'No se pudo guardar.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('group_vote', { p_league: league, p_night: night, p_venue: venue });
+  if (error) return { ok: false, error: 'Falta un paso en la base de datos para activar el grupo.' };
+  if (data !== 'ok') return { ok: false, error: data === 'date' ? 'Esa noche ya pasó.' : 'No se pudo guardar.' };
+  revalidatePath('/grupo');
+  return { ok: true };
+}
+
+export type Post = { id: string; profile_id: string; name: string; avatar: string | null; body: string; photo: string | null; moment: boolean; at: string; mine: boolean };
+type Row = { id: string; profile_id: string; name: string; avatar: string | null; body: string; photo_path: string | null; moment: boolean; created_at: string; mine: boolean };
+
+/** Los mensajes y fotos de esa noche (solo si has dicho que sales), con las fotos firmadas 1 h. */
+export async function groupFeed(league: string, night: string, after: string | null): Promise<Post[] | null> {
+  await requireProfile();
+  if (!isId(league) || !isDay(night)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('group_feed', { p_league: league, p_night: night, p_after: after });
+  if (error) return null;
+  const rows = (data ?? []) as Row[];
+  const urls = await signedUrls('grupo', rows.map((r) => r.photo_path).filter((p): p is string => !!p));
+  return rows.map((r) => ({
+    id: r.id, profile_id: r.profile_id, name: r.name, avatar: r.avatar, body: r.body,
+    photo: r.photo_path ? urls.get(r.photo_path) ?? null : null, moment: r.moment, at: r.created_at, mine: r.mine,
+  }));
+}
+
+const POST_ERR: Record<string, string> = {
+  out: 'Solo los que salen esa noche pueden escribir aquí.',
+  date: 'Esta noche ya se cerró.',
+  late: 'Se acabó el tiempo de la foto de grupo. La subimos como foto normal si quieres.',
+  rate: 'Demasiados mensajes esta noche.',
+  invalid: 'No se pudo enviar.',
+};
+
+/** Escribir o mandar una foto al chat de la noche. `moment` = es la foto de grupo sorpresa. */
+export async function groupSend(fd: FormData): Promise<{ ok: boolean; error?: string }> {
+  await requireProfile();
+  const league = String(fd.get('league') ?? '');
+  const night = String(fd.get('night') ?? '');
+  const body = String(fd.get('body') ?? '').trim().slice(0, 1000);
+  const moment = fd.get('moment') === '1';
+  if (!isId(league) || !isDay(night)) return { ok: false, error: 'No se pudo enviar.' };
+  const supabase = await createClient();
+  // Antes de subir nada: ¿sales esa noche?
+  const st = await supabase.rpc('group_state', { p_league: league, p_night: night });
+  const state = (st.data ?? [])[0] as { joined: boolean } | undefined;
+  if (st.error) return { ok: false, error: 'Falta un paso en la base de datos para activar el grupo.' };
+  if (!state?.joined) return { ok: false, error: POST_ERR.out };
+  const photo = fd.get('photo');
+  let path: string | null = null;
+  if (photo instanceof File && photo.size > 0) {
+    const up = await uploadPhoto('grupo', `${league}/${night}`, photo);
+    if (up.error) return { ok: false, error: up.error };
+    path = up.path ?? null;
+  }
+  if (!body && !path) return { ok: false, error: 'Escribe algo o elige una foto.' };
+  const { data, error } = await supabase.rpc('group_post', { p_league: league, p_night: night, p_body: body, p_photo: path, p_moment: moment });
+  if (error || data !== 'ok') {
+    if (path) await removePhotos('grupo', [path]);
+    return { ok: false, error: error ? 'No se pudo enviar.' : POST_ERR[data as string] ?? 'No se pudo enviar.' };
+  }
+  return { ok: true };
+}
+
+/** Borrar un mensaje o foto tuyo. */
+export async function groupDelete(id: string): Promise<{ ok: boolean }> {
+  await requireProfile();
+  if (!isId(id)) return { ok: false };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('group_post_delete', { p_id: id });
+  if (error || data === null) return { ok: false };
+  if (data) await removePhotos('grupo', [data as string]);
+  return { ok: true };
+}

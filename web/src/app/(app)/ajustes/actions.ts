@@ -84,6 +84,10 @@ export async function deleteAccount(_p: State, fd: FormData): Promise<State> {
   await admin.from('devices').update({ status: 'disabled' }).eq('owner_id', me.id);
   const { data: files } = await admin.storage.from('avatars').list(me.id, { limit: 1000 });
   if (files?.length) await admin.storage.from('avatars').remove(files.map((f) => `${me.id}/${f.name}`));
+  // Sus fotos en los chats de grupo (los mensajes se borran solos con la cuenta).
+  const { data: gp } = await admin.from('group_posts').select('photo_path').eq('profile_id', me.id).not('photo_path', 'is', null).limit(5000);
+  const gpaths = ((gp ?? []) as { photo_path: string }[]).map((r) => r.photo_path);
+  if (gpaths.length) await admin.storage.from('grupo').remove(gpaths).catch(() => undefined);
   const { error } = await admin.auth.admin.deleteUser(me.id);
   if (error) return { error: 'No se pudo eliminar la cuenta. Escríbenos y lo hacemos a mano.' };
   const supabase = await createClient();

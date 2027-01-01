@@ -9,7 +9,7 @@ const FEATURES = [
   { icon: 'camera', t: 'Estados de fiesta', d: 'Sube fotos de tu noche. Los demás las ven 24 horas y tú las guardas siempre, ordenadas por noche.' },
   { icon: 'chat', t: 'La ruleta del chat', d: 'Al abrir el chat giráis la ruleta: os da de 2 a 5 horas para hablar esa noche. Después se borra todo.' },
   { icon: 'heart', t: 'Os gustáis', d: 'Dale ❤️ a quien te guste. Es secreto: solo se entera si también te lo da. Así sabéis si hay match aunque no hayáis hablado mucho.' },
-  { icon: 'trophy', t: 'Liga con tus amigos', d: 'Cada mes, un ranking de quién ha conocido a más gente. Solo se ven los totales, nunca a quién.' },
+  { icon: 'people', t: 'Tu grupo de fiesta', d: 'Los que salís juntos: quién sale y a dónde, vuestro chat y las fotos de la noche, y una foto de grupo sorpresa que queda de recuerdo.' },
   { icon: 'card', t: 'Una tarjeta que es solo tuya', d: 'Elige tema, fondo, letra y pegatina. Ninguna tarjeta se parece a otra.' },
   { icon: 'pause', t: 'Pausa cuando quieras', d: 'Un botón y tu funda, tu QR y tu enlace dejan de mostrar nada. Solo un aviso de que estás en pausa.' },
 ] as const;

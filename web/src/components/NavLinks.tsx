@@ -11,10 +11,10 @@ type Item = { href: string; label: string; icon: IconName; main?: boolean; badge
 // Cada modo tiene su propia web: lo que no sirve en ese modo no aparece.
 const NAV: Record<View, Item[]> = {
   // Solo lo principal: a dónde sales, quién va y si va alguien que te gusta.
-  // (Lo demás sigue en la app, fuera de la barra: /panel, /contactos, /qr, /liga…)
+  // (Lo demás sigue en la app, fuera de la barra: /panel, /contactos, /qr…)
   night: [
     { href: '/salir', label: 'Salir', icon: 'pin' },
-    { href: '/liga', label: 'Grupo', icon: 'people' },
+    { href: '/grupo', label: 'Tu grupo', icon: 'people' },
     { href: '/tu', label: 'Tú', icon: 'user' },
   ],
   business: [

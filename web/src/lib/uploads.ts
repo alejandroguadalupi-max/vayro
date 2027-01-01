@@ -2,7 +2,7 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const MAX = 4 * 1024 * 1024;
-export type Bucket = 'memories' | 'chat' | 'statuses';
+export type Bucket = 'memories' | 'chat' | 'statuses' | 'grupo';
 
 /** Comprueba por los primeros bytes que es de verdad una imagen (no basta con el tipo que dice el navegador). */
 function sniff(b: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {

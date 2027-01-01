@@ -10,6 +10,8 @@ const EMPTY: Pulse = { notifications: 0, latest: [], messages: [], invites: [], 
 export async function pulse(): Promise<Pulse | null> {
   if (!(await getUserId())) return null;
   const supabase = await createClient();
+  // Si a tu grupo le toca ya la foto sorpresa, crea el aviso (una vez) antes de leer lo nuevo.
+  await supabase.rpc('group_moment_tick').then(() => undefined, () => undefined);
   const { data, error } = await supabase.rpc('vy_pulse');
   if (!error && data) return { ...EMPTY, ...(data as Partial<Pulse>) };
   // Sin la última migración: al menos el contador de avisos.

@@ -15,7 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import { acceptConsent, blockPerson, clearPlan, reportPerson, savePlan, setPlanVisibility, type Vis } from './actions';
 
 export type Spot = Venue & { zone: string; club: boolean; featured: boolean; promo: string; tickets_url: string; addr: string; what: string };
-/** Un colega de tu liga y a cuánta gente ha conocido este mes. */
+/** Un colega de tu grupo y a cuánta gente ha conocido este mes. */
 export type Crew = { id: string; name: string; photo: string | null; points: number };
 /** Un sitio del buscador (OpenStreetMap). */
 /** La fiesta de una noche (por día de la semana o fecha concreta). */
@@ -30,11 +30,12 @@ export type NightRow = { venue_id: string; name: string; lat: number; lng: numbe
 /** Alguien con quien es mutuo (os gustáis) y sale esa noche. */
 export type Crush = { profile_id: string; name: string; photo_url: string | null; venue_id: string; venue: string; together: boolean };
 
-const VIS: { id: Vis; t: string; d: string }[] = [
-  { id: 'all', t: 'Con mi nombre', d: 'Te ven con tu foto, tu nombre y tu Instagram quienes también van allí y tus amigos' },
-  { id: 'friends', t: 'Solo amigos', d: 'Solo te ven tus amigos del grupo; para los demás eres uno más en privado' },
-  { id: 'anon', t: 'Incógnito', d: 'Solo sumas al número. Si es mutuo con alguien y vais al mismo sitio, os veréis' },
+const VIS: { id: Vis; t: string; d: (venue: string) => string }[] = [
+  { id: 'all', t: 'Todos los que van', d: (v) => `Quien también vaya a ${v} y tu grupo te verán con tu foto, tu nombre y tu Instagram.` },
+  { id: 'friends', t: 'Solo mi grupo', d: () => 'Tu grupo sabrá que vas. Para los demás serás una persona más, sin nombre ni foto.' },
+  { id: 'anon', t: 'Nadie', d: () => 'Solo sumas al número de gente que va. Nadie sabrá que eres tú.' },
 ];
+const VIS_NOW: Record<Vis, string> = { all: 'te ven todos los que van', friends: 'solo te ve tu grupo', anon: 'nadie sabe que vas' };
 
 const readVis = (): Vis => {
   try {
@@ -44,14 +45,6 @@ const readVis = (): Vis => {
     return 'friends';
   }
 };
-
-/** "Ana", "Ana y Leo", "Ana, Leo y 12 más". */
-function who(ps: Person[], hidden = 0): string {
-  const n = ps.map((p) => p.name);
-  const rest = Math.max(0, n.length - 2) + hidden;
-  if (!rest) return n.join(' y ');
-  return `${n.slice(0, 2).join(', ')} y ${rest} más`;
-}
 
 /** La fiesta de esa noche: primero la de esa fecha, si no, la de ese día de la semana. */
 function partyFor(parties: Party[], venue: string, night: string): Party | null {
@@ -67,10 +60,10 @@ function Hl({ text, q }: { text: string; q: string }) {
 }
 
 export function Salir({
-  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, parties, likes, initialNight, feed, me, consented, ready,
+  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, parties, likes, known, initialNight, feed, me, consented, ready,
 }: {
   today: string; start: string; focus: string | null; spots: Spot[]; week: WeekRow[]; mine: MyPlan[]; friends: Friend[];
-  hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; likes: Record<string, boolean>; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
+  hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; likes: Record<string, boolean>; known: string[]; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
 }) {
   // Solo noches de fiesta: jueves, viernes y sábado.
   const days = useMemo(() => partyNights(today), [today]);
@@ -86,7 +79,7 @@ export function Salir({
   const [vis, setVis] = useState<Vis>('friends');
   const [err, setErr] = useState('');
   const [consent, setConsent] = useState(consented);
-  const [asking, setAsking] = useState<null | { venue: Venue; v: Vis }>(null);
+  const [joining, setJoining] = useState<null | { venue: Venue; change: boolean }>(null);
   const [story, setStory] = useState<Who | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
   const [pending, startT] = useTransition();
@@ -169,14 +162,8 @@ export function Salir({
   }, [weekRows]);
   const tonightTotal = rows ? rows.reduce((a, r) => a + r.people, 0) : totals.get(sel) ?? 0;
 
-  const go = (venue: Venue, v: Vis = my?.vis ?? vis) => {
-    // La primera vez que sales con tu nombre, lo aceptas expresamente (+18).
-    if (v !== 'anon' && !consent) {
-      setAsking({ venue, v });
-      return;
-    }
-    goNow(venue, v);
-  };
+  // Apuntarse: primero se pregunta quién puede ver que vas.
+  const go = (venue: Venue) => setJoining({ venue, change: false });
 
   const goNow = (venue: Venue, v: Vis) => {
     const night = sel;
@@ -203,16 +190,9 @@ export function Salir({
     });
   };
 
-  const changeVis = (v: Vis) => {
+  const applyVis = (v: Vis) => {
     const night = sel;
-    if (plans[night] && v !== 'anon' && !consent) {
-      setAsking({ venue: plans[night].venue, v });
-      return;
-    }
-    if (!plans[night]) {
-      setVis(v);
-      return;
-    }
+    if (!plans[night]) return;
     setPlans((p) => ({ ...p, [night]: { ...p[night], vis: v } }));
     setVis(v);
     try {
@@ -223,6 +203,24 @@ export function Salir({
       if (!r.ok) setErr(r.error);
       await loadNight(night);
     });
+  };
+
+  const confirmJoin = async (v: Vis) => {
+    const j = joining;
+    if (!j) return;
+    // La primera vez que sales con tu nombre, lo aceptas expresamente (+18).
+    if (v !== 'anon' && !consent) {
+      const r = await acceptConsent();
+      if (!r.ok) {
+        setErr(r.error);
+        setJoining(null);
+        return;
+      }
+      setConsent(true);
+    }
+    setJoining(null);
+    if (j.change) applyVis(v);
+    else goNow(j.venue, v);
   };
 
   const drop = () => {
@@ -299,7 +297,8 @@ export function Salir({
   const list = useMemo(() => allSpots.filter((s) => s.club || rowOf.has(s.id) || my?.venue.id === s.id).sort((a, b) =>
     (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || Number(!!b.tickets_url) - Number(!!a.tickets_url) || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name)),
   [allSpots, rowOf, my]);
-  const top = list.filter((s) => (rowOf.get(s.id)?.people ?? 0) > 0).slice(0, 5);
+  const top = list.filter((s) => (rowOf.get(s.id)?.people ?? 0) > 0).slice(0, 3);
+  const knownSet = useMemo(() => new Set(known), [known]);
 
   return (
     <div className="wrap page salir so">
@@ -355,24 +354,15 @@ export function Salir({
 
 
       {my && (() => {
-        const r = rowOf.get(my.venue.id);
-        const faces = r?.names.slice(0, 4) ?? [];
-        const n = r?.people ?? 1;
-        const mates = friendsTonight.filter((f) => f.venue_id === my.venue.id).length;
         const tix = byId.get(my.venue.id)?.tickets_url;
         return (
           <div className="plan">
             <button type="button" className="plan-main" onClick={() => setOpen(my.venue.id)}>
               <small>{sel === today ? 'Esta noche vas a' : `El ${partyLabel(sel, today).day.toLowerCase()} vas a`}</small>
               <b>{my.venue.name}</b>
-              <span className="plan-who">
-                {faces.length > 0 && <span className="plan-faces" aria-hidden>{faces.map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />)}</span>}
-                <span>{n === 1 ? 'De momento solo tú' : `Vas con ${n - 1} ${n - 1 === 1 ? 'persona más' : 'personas más'}`}{mates ? ` · ${mates} de tu grupo` : ''}</span>
-              </span>
             </button>
             <div className="plan-acts">
               {tix && <a className="plan-tix" href={tix} target="_blank" rel="noopener sponsored">Entradas</a>}
-              <button type="button" className="plan-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
               <button type="button" className="plan-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
             </div>
           </div>
@@ -411,13 +401,17 @@ export function Salir({
               const r = rowOf.get(s.id);
               const n = r?.people ?? 0;
               const mineHere = my?.venue.id === s.id;
-              const faces = r?.names.slice(0, 3) ?? [];
-              const hidden = r ? Math.max(0, r.people - r.names.length - (r.mine ? 1 : 0)) : 0;
+              // Solo gente en común (contactos, tu grupo, a quien le gustas): «Van tú, Ana, Leo y 12 más».
+              const common = (r?.names ?? []).filter((p) => p.id && knownSet.has(p.id)).slice(0, 3);
+              const faces = common;
               const pt = partyFor(parties, s.id, sel);
               const about = pt ? [pt.title, pt.music].filter(Boolean).join(' · ') : s.promo || s.what || s.addr || 'Las Palmas';
-              const line = mineHere ? (r && r.names.length ? `Vas tú, ${who(r.names, hidden)}` : 'Vas tú')
-                : r && r.names.length ? `${who(r.names, hidden)} ${n === 1 ? 'va' : 'van'}`
-                : n ? `${n} ${n === 1 ? 'persona va' : 'personas van'}` : 'Aún no va nadie';
+              const shown = [...(mineHere ? ['tú'] : []), ...common.map((p) => p.name)];
+              const rest = Math.max(0, n - shown.length);
+              const line = shown.length === 0
+                ? `${n} ${n === 1 ? 'persona va' : 'personas van'}`
+                : mineHere && shown.length === 1 && !rest ? 'Vas tú'
+                : `${shown.length === 1 && !rest && !mineHere ? 'Va' : 'Van'} ${shown.length > 1 && !rest ? `${shown.slice(0, -1).join(', ')} y ${shown[shown.length - 1]}` : shown.join(', ')}${rest ? ` y ${rest} más` : ''}`;
               return (
                 <li key={s.id} className={mineHere ? 'me' : ''}>
                   <button type="button" className="so-topb" onClick={() => setOpen(s.id)}>
@@ -442,16 +436,16 @@ export function Salir({
       <section className="so-sec">
         <div className="so-sech">
           <h2>{leagueName ?? 'Tu grupo'}</h2>
-          <Link href="/liga" className="so-link">{hasLeague ? 'Votar dónde salís' : 'Crear grupo'}</Link>
+          <Link href="/grupo" className="so-link">{hasLeague ? 'Abrir grupo' : 'Crear grupo'}</Link>
         </div>
         {!hasLeague ? (
-          <Link href="/liga" className="so-league">
+          <Link href="/grupo" className="so-league">
             <span className="so-hit-ic"><Icon name="people" size={17} /></span>
-            <span><b>Tu grupo de fiesta</b><small>Crea un grupo con tus amigos y veréis a dónde sale cada uno.</small></span>
+            <span><b>Tu grupo de fiesta</b><small>Con tus amigos: quién sale, a dónde, el chat y las fotos de la noche.</small></span>
             <Icon name="chev" size={16} />
           </Link>
         ) : crew.length === 0 ? (
-          <Link href="/liga" className="so-league">
+          <Link href="/grupo" className="so-league">
             <span className="so-hit-ic"><Icon name="send" size={17} /></span>
             <span><b>Invita a tus amigos</b><small>Pásales el código de tu grupo.</small></span>
             <Icon name="chev" size={16} />
@@ -484,13 +478,12 @@ export function Salir({
           mine={my?.venue.id === openSpot.id}
           otherPlan={my && my.venue.id !== openSpot.id ? my.venue.name : null}
           vis={my?.vis ?? vis}
-          onVis={changeVis}
+          onVis={() => my && setJoining({ venue: my.venue, change: true })}
           pending={pending}
           friends={friendsTonight.filter((f) => f.venue_id === openSpot.id)}
           onGo={() => go(openSpot)}
           onDrop={drop}
           onShare={() => share(openSpot)}
-          crush={crush.filter((c) => c.venue_id === openSpot.id)}
           onPerson={setPerson}
           likes={likes}
           hasPhoto={!!me.photo}
@@ -500,39 +493,16 @@ export function Salir({
       )}
 
 
-      {asking && (
-        <Consent
-          vis={asking.v}
-          onOk={async () => {
-            const r = await acceptConsent();
-            if (!r.ok) {
-              setErr(r.error);
-              setAsking(null);
-              return;
-            }
-            setConsent(true);
-            const a = asking;
-            setAsking(null);
-            if (plans[sel]?.venue.id === a.venue.id) {
-              // Solo cambiaba la visibilidad del plan que ya tenía.
-              setPlans((p) => ({ ...p, [sel]: { ...p[sel], vis: a.v } }));
-              setVis(a.v);
-              startT(async () => {
-                const x = await setPlanVisibility(sel, a.v);
-                if (!x.ok) setErr(x.error);
-                await loadNight(sel);
-              });
-            } else {
-              goNow(a.venue, a.v);
-            }
-          }}
-          onAnon={() => {
-            const a = asking;
-            setAsking(null);
-            if (plans[sel]?.venue.id === a.venue.id) changeVis('anon');
-            else go(a.venue, 'anon');
-          }}
-          onClose={() => setAsking(null)}
+      {joining && (
+        <JoinSheet
+          venue={joining.venue.name}
+          phrase={phrase}
+          change={joining.change}
+          initial={joining.change ? my?.vis ?? vis : vis}
+          consented={consent}
+          hasPhoto={!!me.photo}
+          onPick={confirmJoin}
+          onClose={() => setJoining(null)}
         />
       )}
 
@@ -555,26 +525,12 @@ export function Salir({
   );
 }
 
-function VisPick({ value, onChange }: { value: Vis; onChange: (v: Vis) => void }) {
-  return (
-    <div className="plvis">
-      <span className="plvis-k">¿Quién ve tu nombre?</span>
-      <div className="plvis-o" role="radiogroup">
-        {VIS.map((v) => (
-          <button key={v.id} type="button" role="radio" aria-checked={v.id === value} className={v.id === value ? 'on' : ''} onClick={() => onChange(v.id)}>{v.t}</button>
-        ))}
-      </div>
-      {<small className="plvis-d">{VIS.find((v) => v.id === value)?.d}.</small>}
-    </div>
-  );
-}
-
 /** Ficha de un sitio: la fiesta de esa noche, estados desde allí, quién va y apuntarse. */
 function VenueSheet({
-  spot, row, party, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, likes, hasPhoto, err, onClose,
+  spot, row, party, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, onGo, onDrop, onShare, onPerson, likes, hasPhoto, err, onClose,
 }: {
   spot: Spot; row: NightRow | null; party: Party | null; stories: FeedItem[]; onStory: (w: Who) => void; phrase: string; mine: boolean; otherPlan: string | null;
-  vis: Vis; onVis: (v: Vis) => void; pending: boolean; friends: Friend[]; crush: Crush[]; onGo: () => void; onDrop: () => void; onShare: () => void;
+  vis: Vis; onVis: () => void; pending: boolean; friends: Friend[]; onGo: () => void; onDrop: () => void; onShare: () => void;
   onPerson: (p: Person) => void; likes: Record<string, boolean>; hasPhoto: boolean; err: string; onClose: () => void;
 }) {
   const [list, setList] = useState(false);
@@ -582,9 +538,8 @@ function VenueSheet({
   const people = row?.names ?? [];
   const hidden = row ? Math.max(0, row.people - people.length - (row.mine ? 1 : 0)) : 0;
   const mates = new Set(friends.map((f) => f.profile_id));
-  // Con nombre primero (tu liga delante), luego los que van en privado con apodo.
+  // Con nombre primero (tu grupo delante), luego los que van en privado con apodo.
   const named = [...people].sort((a, b) => Number(mates.has(b.id ?? '')) - Number(mates.has(a.id ?? '')) || Number(!!b.st) - Number(!!a.st));
-  const faces = named.slice(0, 5);
   const about = party?.blurb || spot.promo;
   const meta = [party?.music, party?.starts && `Desde las ${party.starts}`, party?.price].filter(Boolean) as string[];
   const Phrase = phrase[0].toUpperCase() + phrase.slice(1);
@@ -604,17 +559,9 @@ function VenueSheet({
 
         <div className="vs-stats">
           <span><b>{n}</b> {n === 1 ? 'va' : 'van'} {phrase}</span>
-          {friends.length > 0 && <span><b>{friends.length}</b> de tu liga</span>}
+          {friends.length > 0 && <span><b>{friends.length}</b> de tu grupo</span>}
           {stories.length > 0 && <span><b>{stories.length}</b> con estados</span>}
         </div>
-
-        {crush.length > 0 && (
-          <div className="vs-match">
-            <span className="vs-match-av">{crush.slice(0, 3).map((c) => <Avatar key={c.profile_id} name={c.name} photoUrl={c.photo_url} />)}</span>
-            <span><b>{crush.map((c) => c.name).join(', ')}</b> {crush.length === 1 ? 'también va' : 'también van'}</span>
-            <MatchMark size={13} />
-          </div>
-        )}
 
         {stories.length > 0 && (
           <div className="vs-block">
@@ -633,15 +580,21 @@ function VenueSheet({
         )}
 
         {n > 0 && (
-          <button type="button" className="vs-whob" onClick={() => setList(true)}>
-            <span className="vs-stack" aria-hidden>
-              {faces.length > 0 ? faces.map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />) : <span className="vs-anon"><Icon name="people" size={16} /></span>}
-            </span>
-            <span className="vs-whob-t">
-              <b>Quién va</b>
-              <small>{named.length ? who(named, hidden) : !mine ? 'Apúntate para ver quiénes son' : `${n} ${n === 1 ? 'persona' : 'personas'}, en privado`}</small>
-            </span>
-            <Icon name="chev" size={18} />
+          <button type="button" className="vs-list" onClick={() => setList(true)}>
+            <span className="vs-list-h"><b>Quién va</b><span>Ver todos · {n}</span></span>
+            {named.length > 0 ? (
+              <span className="vs-list-l">
+                {named.slice(0, 3).map((p, k) => (
+                  <span key={p.id ?? k} className="vs-list-r">
+                    <Avatar name={p.name} photoUrl={p.photo} />
+                    <span><b>{p.name}{p.id && likes[p.id] && <MatchMark size={11} />}</b><small>{p.ig ? `@${p.ig}` : mates.has(p.id ?? '') ? 'De tu grupo' : 'Sin Instagram'}</small></span>
+                  </span>
+                ))}
+                {named.length + hidden > 3 && <small className="vs-list-more">y {named.length + hidden - 3} más</small>}
+              </span>
+            ) : (
+              <small className="vs-list-none">{!mine ? 'Apúntate para ver quién va' : `${n} ${n === 1 ? 'persona' : 'personas'}, todas en privado`}</small>
+            )}
           </button>
         )}
         {list && (
@@ -657,13 +610,13 @@ function VenueSheet({
             onClose={() => setList(false)}
           />
         )}
-        {!hasPhoto && vis !== 'anon' && (
+        {mine && !hasPhoto && vis !== 'anon' && (
           <a className="vs-nophoto" href="/tu"><Icon name="camera" size={16} /><span>Sin foto de perfil sales en privado. <b>Sube una</b> para que te reconozcan.</span></a>
         )}
         {n === 0 && <p className="small mute">Aún no va nadie de Vayro. Sé el primero.</p>}
 
         {otherPlan && !mine && <p className="small mute">Ahora mismo vas a {otherPlan}: si te apuntas aquí, se cambia.</p>}
-        <VisPick value={vis} onChange={onVis} />
+        {mine && <button type="button" className="vs-visnow" onClick={onVis}><Icon name="lock" size={14} /><span>Vas {phrase}: {VIS_NOW[vis]}</span><u>Cambiar</u></button>}
         {err && <p className="plerr" role="alert">{err}</p>}
         <div className="vs-acts">
           {mine
@@ -680,23 +633,32 @@ function VenueSheet({
   );
 }
 
-/** La primera vez que sales con tu nombre: qué se ve y a quién. Aceptarlo es obligatorio (+18). */
-function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise<void>; onAnon: () => void; onClose: () => void }) {
+/** Al apuntarte: quién puede ver que vas. La primera vez con nombre, además, el +18. */
+function JoinSheet({ venue, phrase, change, initial, consented, hasPhoto, onPick, onClose }: {
+  venue: string; phrase: string; change: boolean; initial: Vis; consented: boolean; hasPhoto: boolean; onPick: (v: Vis) => Promise<void>; onClose: () => void;
+}) {
+  const [v, setV] = useState<Vis>(initial);
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
+  const needs = v !== 'anon' && !consented;
   return (
-    <Sheet title="Antes de salir con tu nombre" onClose={onClose}>
-      <ul className="howto">
-        <li><span><Icon name="user" size={18} /></span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a ese sitio esa noche y tus amigos.</> : <><b>Solo te verán tus amigos del grupo</b>, con tu nombre y tu foto.</>}</span></li>
-        <li><span><Icon name="people" size={18} /></span><span>Si no tienes foto de perfil, sales en privado: nadie sabrá quién eres.</span></li>
-        <li><span><Icon name="heart" size={18} /></span><span>Si con alguien es mutuo (os gustáis), veréis a dónde va el otro.</span></li>
-        <li><span><Icon name="lock" size={18} /></span><span>Puedes pasar a <b>incógnito</b> o borrar tu plan cuando quieras. Se borra solo a los 7 días.</span></li>
-        <li><span><Icon name="ban" size={18} /></span><span>Si alguien te molesta, tócale en la lista para <b>bloquearle o denunciarle</b>.</span></li>
-      </ul>
-      <label className="pt-consent"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>Tengo 18 años o más y acepto salir en la lista con mi nombre y mi foto.</span></label>
-      <div className="row" style={{ marginTop: 12 }}>
-        <button type="button" className="btn acc" disabled={!adult || busy} onClick={async () => { setBusy(true); await onOk(); setBusy(false); }}>{busy ? 'Guardando…' : 'Aceptar y apuntarme'}</button>
-        <button type="button" className="btn ghost" onClick={onAnon}>Ir en incógnito</button>
+    <Sheet title={change ? '¿Quién puede ver que vas?' : `Vas a ${venue}`} onClose={onClose}>
+      <div className="js">
+        {!change && <p className="js-q">¿Quién puede ver que vas {phrase}?</p>}
+        <div className="js-o" role="radiogroup" aria-label="Quién puede ver que vas">
+          {VIS.map((o) => (
+            <button key={o.id} type="button" role="radio" aria-checked={o.id === v} className={o.id === v ? 'on' : ''} onClick={() => setV(o.id)}>
+              <i aria-hidden />
+              <span><b>{o.t}</b><small>{o.d(venue)}</small></span>
+            </button>
+          ))}
+        </div>
+        {v !== 'anon' && !hasPhoto && <a className="vs-nophoto" href="/tu"><Icon name="camera" size={16} /><span>Sin foto de perfil vas en privado igualmente. <b>Sube una</b> para que te reconozcan.</span></a>}
+        <p className="js-f">En cualquier momento puedes cambiarlo o borrar tu plan. Si con alguien os gustáis, os veréis igualmente.</p>
+        {needs && <label className="pt-consent"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>Tengo 18 años o más y acepto aparecer en la lista con mi nombre y mi foto.</span></label>}
+        <button type="button" className="btn acc js-go" disabled={busy || (needs && !adult)} onClick={async () => { setBusy(true); await onPick(v); setBusy(false); }}>
+          {busy ? 'Guardando…' : change ? 'Guardar' : 'Me apunto'}
+        </button>
       </div>
     </Sheet>
   );
