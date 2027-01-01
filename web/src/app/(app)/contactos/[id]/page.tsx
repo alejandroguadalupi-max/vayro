@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Avatar } from '@/components/Avatar';
 import { ContactName } from '@/components/ContactName';
 import { Icon } from '@/components/Icon';
-import { LikeButton } from '@/components/LikeButton';
+import { LikeButton, MatchMark } from '@/components/LikeButton';
 import { myLikes } from '@/lib/likes';
 import { PhotoTogether } from '@/components/PhotoTogether';
 import { Submit } from '@/components/Submit';
@@ -76,7 +76,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           ))}
         </div>
         <div style={{ flex: 1 }}>
-          <ContactName id={c.id} initial={c.name} ask={nuevo === '1'} />
+          <ContactName id={c.id} initial={c.name} ask={nuevo === '1'} badge={like?.mutual ? <span className="cname-mm" title="Es mutuo: os gustáis"><MatchMark size={15} /></span> : null} />
           <p className="small mute">Os guardasteis el {since}</p>
         </div>
       </div>
@@ -89,7 +89,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         </Link>
       )}
 
-      {other && connected && (
+      {other && connected && !like?.mutual && (
         <LikeButton otherId={other} name={c.name} photo={c.card?.photoUrl ?? null} initial={{ liked: !!like, mutual: !!like?.mutual }} />
       )}
 

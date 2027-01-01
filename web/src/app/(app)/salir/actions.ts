@@ -5,6 +5,7 @@ import { requireProfile } from '@/lib/dal';
 import type { Venue } from '@/lib/geo';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { verifyPlace } from '@/lib/places';
 
 export type Vis = 'anon' | 'friends' | 'all';
 export type PlanResult = { ok: true; venue?: Venue } | { ok: false; error: string };
@@ -14,25 +15,41 @@ const VIS: Vis[] = ['anon', 'friends', 'all'];
 const MISSING = 'Falta un paso en la base de datos para poder guardar planes.';
 const isMissing = (code?: string) => code === 'PGRST202' || code === 'PGRST205' || code === '42883' || code === '42P01';
 
-/** La discoteca tiene que existir ya en la base de datos (las de la isla vienen cargadas). */
-async function ensureVenue(v: Venue): Promise<Venue | null> {
+/**
+ * El sitio tiene que existir en la base de datos. Si es uno nuevo del buscador, se comprueba
+ * en OpenStreetMap (nombre y coordenadas salen de allí, no del navegador) y se da de alta.
+ */
+async function ensureVenue(v: Venue, me: string): Promise<Venue | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.from('venues').select('id,name,lat,lng').eq('id', v.id).maybeSingle();
   if (error) throw error;
-  return (data as Venue | null) ?? null;
+  if (data) return data as Venue;
+  if (!/^osm:[nwr][0-9]{1,15}$/.test(v.id) || typeof v.name !== 'string') return null;
+  const admin = createAdminClient();
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { count } = await admin.from('venues').select('id', { count: 'exact', head: true }).eq('created_by', me).gte('created_at', since);
+  if ((count ?? 0) >= 15) return null;
+  const p = await verifyPlace(v.id, v.name.slice(0, 80));
+  if (!p) return null;
+  const { error: e2 } = await admin.from('venues').upsert(
+    { id: p.id, name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, zone: 'lpa', tags: { addr: p.addr, what: p.what }, created_by: me },
+    { onConflict: 'id', ignoreDuplicates: true },
+  );
+  if (e2) return null;
+  return { id: p.id, name: p.name, lat: p.lat, lng: p.lng };
 }
 
 export async function savePlan(night: string, venue: Venue, vis: Vis): Promise<PlanResult> {
-  await requireProfile();
+  const me = await requireProfile();
   if (!DAY.test(night)) return { ok: false, error: 'Elige una noche.' };
   if (!VIS.includes(vis)) return { ok: false, error: 'Elige quién puede ver tu nombre.' };
   let v: Venue | null;
   try {
-    v = await ensureVenue(venue);
+    v = await ensureVenue(venue, me.id);
   } catch {
     return { ok: false, error: MISSING };
   }
-  if (!v) return { ok: false, error: 'No encontramos esa discoteca. Prueba a elegirla otra vez.' };
+  if (!v) return { ok: false, error: 'No encontramos ese sitio. Prueba a buscarlo otra vez.' };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('set_plan', { p_night: night, p_venue: v.id, p_vis: vis });
   if (error) return { ok: false, error: isMissing(error.code) ? MISSING : 'No se pudo guardar tu plan.' };

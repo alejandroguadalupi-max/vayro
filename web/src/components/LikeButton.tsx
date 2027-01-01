@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { setLike, type LikeState } from '@/app/(app)/actions';
@@ -22,6 +23,7 @@ export function LikeButton({
   const [s, setS] = useState<LikeState>(initial);
   const [burst, setBurst] = useState(false);
   const [pending, start] = useTransition();
+  const router = useRouter();
   const first = name.split(' ')[0];
 
   const toggle = () => {
@@ -64,24 +66,22 @@ export function LikeButton({
     );
   }
 
+  // Cuando ya es mutuo no hace falta la tarjeta: basta la marca al lado del nombre.
+  if (s.mutual) {
+    return burst ? <MatchBurst name={name} photo={photo} onClose={() => { setBurst(false); router.refresh(); }} /> : null;
+  }
+
   return (
-    <div className={`like ${s.mutual ? 'mutual' : s.liked ? 'on' : ''}`}>
-      <button type="button" className="like-b" onClick={toggle} disabled={pending || s.mutual} aria-pressed={s.liked}>
-        <Heart full={s.liked || s.mutual} />
+    <div className={`like ${s.liked ? 'on' : ''}`}>
+      <button type="button" className="like-b" onClick={toggle} disabled={pending} aria-pressed={s.liked}>
+        <Heart full={s.liked} />
       </button>
       <div className="like-t">
-        <b>{s.mutual ? <>Es mutuo <MatchMark /></> : s.liked ? `Te gusta ${first}` : `¿Te gusta ${first}?`}</b>
-        <small>
-          {s.mutual
-            ? `A ${first} también le gustas. Solo lo sabéis vosotros.`
-            : s.liked
-              ? `${first} no lo sabe. Si tú también le gustas, os avisamos a los dos.`
-              : 'Es secreto. Solo se entera si es mutuo.'}
-        </small>
+        <b>{s.liked ? `Te gusta ${first}` : `¿Te gusta ${first}?`}</b>
+        <small>{s.liked ? `${first} no lo sabe. Si tú también le gustas, os avisamos a los dos.` : 'Es secreto. Solo se entera si es mutuo.'}</small>
         {s.error && <small className="formerr" role="alert">{s.error}</small>}
       </div>
-      {s.liked && !s.mutual && <button type="button" className="like-undo" onClick={toggle} disabled={pending}>Quitar</button>}
-      {burst && <MatchBurst name={name} photo={photo} onClose={() => setBurst(false)} />}
+      {s.liked && <button type="button" className="like-undo" onClick={toggle} disabled={pending}>Quitar</button>}
     </div>
   );
 }

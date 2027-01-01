@@ -6,12 +6,13 @@ import { addDays, defaultNight } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
 import type { FeedItem } from '@/components/Stories';
 import type { Vis } from './actions';
-import { Salir, type Crush, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
+import { Salir, type Crew, type Crush, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
 
 export const metadata: Metadata = { title: 'Salir' };
 
 type PlanRow = { night: string; visibility: Vis; venue: { id: string; name: string; lat: number; lng: number } | null };
-type VenueRow = { id: string; name: string; lat: number; lng: number; kind: string; zone: string; featured: boolean; promo: string; tickets_url?: string; tags?: { addr?: string } | null };
+type Rank = { profile_id: string; handle: string; display_name: string; photo_url: string | null; points: number };
+type VenueRow = { id: string; name: string; lat: number; lng: number; kind: string; zone: string; featured: boolean; promo: string; tickets_url?: string; tags?: { addr?: string; what?: string } | null };
 
 export default async function SalirPage({ searchParams }: { searchParams: Promise<{ d?: string; n?: string }> }) {
   const me = await requireProfile('/salir');
@@ -27,7 +28,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
     supabase.rpc('island_nights', { p_from: today, p_to: until }),
     supabase.from('plans').select('night,visibility,venue:venues(id,name,lat,lng)').gte('night', today).lte('night', until),
     supabase.rpc('friends_week', { p_from: today, p_to: until }),
-    supabase.from('league_members').select('league_id', { count: 'exact', head: true }).eq('profile_id', me.id),
+    supabase.rpc('my_leagues'),
     supabase.rpc('night_venues', { p_night: night, p_lat: LPA_CENTER.lat, p_lng: LPA_CENTER.lng, p_km: LPA_KM }),
     supabase.rpc('status_feed'),
     supabase.rpc('night_crush', { p_night: night }),
@@ -38,9 +39,21 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
     ? GC_SEED.map((v) => ({ ...v, kind: 'disco', zone: zoneOf(v.lat, v.lng), featured: false, promo: '' }))
     : (venues.data as VenueRow[]);
   const spots: Spot[] = all
-    .filter((v) => (v.kind === 'disco' || v.kind === 'fiesta') && (v.zone || zoneOf(v.lat, v.lng)) === 'lpa')
-    .map((v) => ({ id: v.id, name: v.name, lat: v.lat, lng: v.lng, zone: 'lpa', featured: !!v.featured, promo: v.promo ?? '', tickets_url: v.tickets_url ?? '', addr: v.tags?.addr ?? '' }));
+    .filter((v) => (v.zone || zoneOf(v.lat, v.lng)) === 'lpa')
+    .map((v) => ({ id: v.id, name: v.name, lat: v.lat, lng: v.lng, zone: 'lpa', club: v.kind === 'disco' || v.kind === 'fiesta', featured: !!v.featured, promo: v.promo ?? '', tickets_url: v.tickets_url ?? '', addr: v.tags?.addr ?? '', what: v.tags?.what ?? '' }));
   const inLpa = new Set(spots.map((s) => s.id));
+
+  // Tu liga: tus colegas de fiesta y a cuánta gente han conocido este mes.
+  const lgs = (leagues.error ? [] : leagues.data ?? []) as { id: string; name: string }[];
+  const month = `${today.slice(0, 8)}01`;
+  const ranks = await Promise.all(lgs.slice(0, 10).map((l) => supabase.rpc('league_ranking', { p_league: l.id, p_since: month }).then((r) => (r.error ? [] : r.data ?? []) as Rank[])));
+  const crewMap = new Map<string, Crew>();
+  for (const r of ranks.flat()) {
+    if (r.profile_id === me.id) continue;
+    const prev = crewMap.get(r.profile_id);
+    if (!prev || prev.points < r.points) crewMap.set(r.profile_id, { id: r.profile_id, name: (r.display_name || r.handle).split(' ')[0], photo: r.photo_url, points: r.points });
+  }
+  const crew = [...crewMap.values()];
 
   const myPlans: MyPlan[] = ((mine.error ? [] : mine.data ?? []) as unknown as PlanRow[])
     .filter((p) => p.venue)
@@ -55,7 +68,9 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       week={((week.error ? [] : week.data ?? []) as WeekRow[]).filter((w) => inLpa.has(w.venue_id))}
       mine={myPlans}
       friends={(friends.error ? [] : friends.data ?? []) as Friend[]}
-      hasLeague={(leagues.count ?? 0) > 0}
+      hasLeague={lgs.length > 0}
+      leagueName={lgs.length === 1 ? lgs[0].name : null}
+      crew={crew}
       initialNight={{ night, rows: ((tonight.error ? [] : tonight.data ?? []) as NightRow[]).filter((r) => inLpa.has(r.venue_id)), crush: (crush.error ? [] : crush.data ?? []) as Crush[] }}
       feed={(feed.error ? [] : feed.data ?? []) as FeedItem[]}
       me={{ id: me.id, name: (me.display_name || me.handle).split(' ')[0], photo: me.photo_url }}

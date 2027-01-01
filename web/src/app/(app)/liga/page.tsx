@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
+import { Icon } from '@/components/Icon';
 import { Submit } from '@/components/Submit';
 import { localDate } from '@/lib/contacts';
 import { requireProfile } from '@/lib/dal';
@@ -15,7 +16,6 @@ type League = { id: string; name: string; code: string; members?: number };
 type Rank = { profile_id: string; handle: string; display_name: string; photo_url: string | null; points: number; nights: number };
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const MEDAL = ['🥇', '🥈', '🥉'];
 
 /** Primer día del mes (YYYY-MM-01) desplazado `k` meses. */
 function monthStart(today: string, k = 0): string {
@@ -65,7 +65,7 @@ export default async function LeaguePage({ searchParams }: { searchParams: Promi
       <div className="ph">
         <div>
           <h1>Liga</h1>
-          <p>Tus amigos y tú: quién conoce a más gente este mes. Solo se ven los totales, nunca a quién.</p>
+          <p>Tus colegas de fiesta: a dónde sale cada uno y quién conoce a más gente este mes. Solo se ven los totales, nunca a quién.</p>
         </div>
       </div>
 
@@ -88,7 +88,7 @@ export default async function LeaguePage({ searchParams }: { searchParams: Promi
           </header>
 
           {lastWinner && (
-            <p className="lgwin">👑 En {prevMonth} {lastWinner.profile_id === me.id ? <>ganaste <b>tú</b></> : <>ganó <b>{(lastWinner.display_name || lastWinner.handle).split(' ')[0]}</b></>} con {lastWinner.points} {lastWinner.points === 1 ? 'persona' : 'personas'}</p>
+            <p className="lgwin">En {prevMonth} {lastWinner.profile_id === me.id ? <>ganaste <b>tú</b></> : <>ganó <b>{(lastWinner.display_name || lastWinner.handle).split(' ')[0]}</b></>} con {lastWinner.points} {lastWinner.points === 1 ? 'persona' : 'personas'}</p>
           )}
 
           <ol className="lgrank">
@@ -98,7 +98,7 @@ export default async function LeaguePage({ searchParams }: { searchParams: Promi
               const pct = leader?.points ? Math.max(6, Math.round((r.points / leader.points) * 100)) : 6;
               return (
                 <li key={r.profile_id} className={isMe ? 'me' : ''}>
-                  <span className="lgpos">{r.points > 0 && i < 3 ? MEDAL[i] : i + 1}</span>
+                  <span className={`lgpos${r.points > 0 && i < 3 ? ` top t${i + 1}` : ''}`}>{i + 1}</span>
                   <Avatar name={r.display_name || r.handle} photoUrl={r.photo_url} />
                   <span className="lgwho">
                     <b>{nm}</b>
@@ -120,7 +120,7 @@ export default async function LeaguePage({ searchParams }: { searchParams: Promi
         </section>
       ) : (
         <div className="empty lgempty">
-          <span className="lgtrophy" aria-hidden>🏆</span>
+          <span className="lgtrophy" aria-hidden><Icon name="trophy" size={26} /></span>
           <h3>Crea tu liga con tus amigos</h3>
           <p>Cada mes, un ranking de quién ha conocido a más gente. Pásales el código y que empiece la competición.</p>
         </div>

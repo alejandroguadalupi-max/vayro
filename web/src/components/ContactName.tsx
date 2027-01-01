@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { renameContact } from '@/app/(app)/contactos/actions';
 import { Icon } from './Icon';
 
@@ -8,7 +8,7 @@ import { Icon } from './Icon';
  * El nombre con el que guardas a alguien. Se edita en el sitio: toca el lápiz, escribe y listo.
  * Con `ask` aparece ya abierto (justo después de guardarla), con una pregunta encima.
  */
-export function ContactName({ id, initial, ask, as: Tag = 'h1' }: { id: string; initial: string; ask?: boolean; as?: 'h1' | 'b' }) {
+export function ContactName({ id, initial, ask, as: Tag = 'h1', badge }: { id: string; initial: string; ask?: boolean; as?: 'h1' | 'b'; badge?: ReactNode }) {
   const [name, setName] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [editing, setEditing] = useState(!!ask);
@@ -42,6 +42,7 @@ export function ContactName({ id, initial, ask, as: Tag = 'h1' }: { id: string; 
     return (
       <div className="cname">
         <Tag className="cname-t">{name}</Tag>
+        {badge}
         <button type="button" className="icobtn cname-ed" onClick={() => { setDraft(name); setEditing(true); setDone(false); }} aria-label="Cambiar el nombre">
           <Icon name="edit" size={17} />
         </button>

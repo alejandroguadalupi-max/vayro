@@ -2281,3 +2281,53 @@ b.cname-t{font-size:20px;font-family:var(--ft)}
 .vs-tix>span:nth-child(2){flex:none}
 .vs-now{background:var(--surface2);color:var(--ink);border-radius:14px}
 .vs-now .vs-num small{color:var(--mute)}
+
+/* ---- Minimal: contacto, inicio, buscador tipo Maps, liga en Salir ---- */
+.cname-mm{display:inline-flex;align-items:center;margin-left:2px}
+
+.hgo{display:grid;gap:10px;margin-top:12px;padding:16px 16px 14px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none;transition:transform .12s,border-color .15s}
+.hgo:hover{border-color:var(--line2)}
+.hgo:active{transform:scale(.985)}
+.hgo-k{font-size:12px;color:var(--mute);letter-spacing:.01em}
+.hgo-v{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.hgo-v svg{color:var(--mute);flex:none}
+.hgo-q{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;background:var(--surface2);color:var(--mute);font-size:15px}
+.hgo-m{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);min-width:0}
+.hgo-m>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hgo-faces{display:flex;flex:none}
+.hgo-faces .av{width:22px;height:22px;font-size:9px;box-shadow:0 0 0 2px var(--surface)}
+.hgo-faces .av+.av{margin-left:-7px}
+
+.so-hit-ic.on{background:var(--ink);color:var(--on-ink);border-color:transparent}
+.so-hit-tag{flex:none;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:99px;border:1px solid var(--line2);color:var(--ink)}
+.so-mine{grid-template-columns:1fr auto auto auto}
+.so-mine-tix{font-size:13px;font-weight:600;padding:7px 12px;border-radius:99px;background:var(--ink);color:var(--on-ink);text-decoration:none;margin-right:2px}
+
+.so-league>svg:last-child{margin-left:auto;color:var(--mute);flex:none}
+.so-crew{list-style:none;margin:0;padding:0}
+.so-crew button{display:flex;align-items:center;gap:12px;width:100%;padding:9px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:default}
+.so-crew button.goes{cursor:pointer}
+.so-crew button:disabled{opacity:1;color:var(--ink)}
+.so-crew-av{flex:none;border-radius:50%;padding:2px;box-shadow:0 0 0 1px var(--line)}
+.so-crew-av .av{width:40px;height:40px;font-size:13px;display:grid}
+.goes .so-crew-av{background:var(--grad);box-shadow:none}
+.goes .so-crew-av .av{box-shadow:0 0 0 2px var(--bg)}
+.so-crew-t{flex:1;display:grid;min-width:0;line-height:1.3}
+.so-crew-t b{font-size:14.5px;font-weight:600}
+.so-crew-t small{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.so-crew-t em{font-style:normal;color:var(--ink);font-weight:500}
+.so-crew-n{flex:none;display:grid;justify-items:end;line-height:1.1}
+.so-crew-n b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.so-crew-n small{font-size:11px;color:var(--mute)}
+.so-foot{margin:8px 0 0;font-size:12px;color:var(--mute)}
+
+.vs-acts.sec{margin-top:8px}
+.vs-acts.sec>*:first-child{grid-column:auto}
+.vs-acts:has(.vs-buy)>*:first-child{grid-column:auto}
+.btn.vs-buy{background:var(--ink);color:var(--on-ink);border-color:transparent;text-decoration:none}
+.vs-buyhint{margin:6px 0 0;font-size:12.5px;color:var(--mute);text-align:center}
+
+.lgpos.top{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:13px;background:var(--surface2)}
+.lgpos.t1{background:var(--ink);color:var(--on-ink)}
+.lgtrophy{font-size:0;color:var(--mute)}
+.lgwin{background:var(--surface2)}
