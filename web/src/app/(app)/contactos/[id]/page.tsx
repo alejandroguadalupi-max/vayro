@@ -81,31 +81,28 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         </div>
       </div>
 
-      {cardHref && (
-        <Link className="cardbtn" href={cardHref} style={{ ['--ca' as string]: th.a, ['--cb' as string]: th.b }}>
-          <span className="cardbtn-ic"><Icon name="card" /></span>
-          <span><b>Ver su tarjeta</b><small>Sus redes, su teléfono y todo lo que comparte</small></span>
-          <Icon name="chev" />
-        </Link>
-      )}
-
-      {other && connected && !like?.mutual && (
-        <LikeButton otherId={other} name={c.name} photo={c.card?.photoUrl ?? null} initial={{ liked: !!like, mutual: !!like?.mutual }} />
-      )}
-
-      {other && (connected ? (
-        <div className="cacts">
-          <form action={openChat}><input type="hidden" name="other" value={other} /><Submit className="btn acc wide" pendingText="Abriendo…"><Icon name="chat" />Escribirle</Submit></form>
-        </div>
-      ) : (
-        <p className="notice" style={{ marginTop: 16 }}>Cuando {first} acepte tu tarjeta podréis chatear. Ya le ha llegado un aviso.</p>
-      ))}
+      <div className="crow">
+        {cardHref && (
+          <Link className="crow-card" href={cardHref} style={{ ['--ca' as string]: th.a, ['--cb' as string]: th.b }}>
+            <span className="crow-dot" aria-hidden />Ver su tarjeta
+          </Link>
+        )}
+        {other && connected && (
+          <LikeButton variant="icon" otherId={other} name={c.name} photo={c.card?.photoUrl ?? null} initial={{ liked: !!like, mutual: !!like?.mutual }} />
+        )}
+        {other && connected && (
+          <form action={openChat}>
+            <input type="hidden" name="other" value={other} />
+            <Submit className="crow-ic" pendingText="…" aria-label={`Escribir a ${first}`}><Icon name="chat" size={20} /></Submit>
+          </form>
+        )}
+      </div>
+      {other && !connected && <p className="notice" style={{ marginTop: 14 }}>Cuando {first} acepte tu tarjeta podréis chatear.</p>}
 
       {other && (
         <section className="cphotos" id="foto">
           <h2>Foto juntos</h2>
-          <p className="small mute">{photo ? 'Sale al lado de su foto de perfil. Si os hacéis otra, se cambia; todas se guardan en Recuerdos.' : `Sacaos una y saldrá al lado de la foto de ${first}, como un segundo círculo.`}</p>
-          {waiting > 0 && <Link className="small" href="/recuerdos">{first} quiere compartir {waiting === 1 ? 'una foto' : `${waiting} fotos`} contigo: acéptala en Recuerdos</Link>}
+                    {waiting > 0 && <Link className="small" href="/recuerdos">{first} quiere compartir {waiting === 1 ? 'una foto' : `${waiting} fotos`} contigo: acéptala en Recuerdos</Link>}
           <PhotoTogether partner={{ id: other, name: c.name, connected }} cta={photo ? 'Cambiar por otra foto' : 'Sacaos una foto juntos'} />
           {total > 1 && <Link className="small cphotos-all" href={`/recuerdos?con=${c.id}`}>Ver las {total} fotos con {first} en Recuerdos</Link>}
         </section>

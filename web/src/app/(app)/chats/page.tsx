@@ -68,7 +68,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       <div className="ph" style={{ marginBottom: 8 }}>
         <div>
           <h1>Chats</h1>
-          <p>Al abrir un chat giráis la <b>ruleta</b>: os da <b>de 2 a 5 horas</b> para hablar esa noche. Después se borra todo.</p>
+          <p>Cada chat dura lo que diga la ruleta: de 2 a 5 horas.</p>
         </div>
       </div>
       {error && <p className="notice bad" style={{ marginBottom: 14 }}>{error}</p>}

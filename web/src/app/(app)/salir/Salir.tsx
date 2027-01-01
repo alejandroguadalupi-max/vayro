@@ -6,7 +6,7 @@ import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { MatchMark } from '@/components/LikeButton';
 import { Sheet } from '@/components/Sheet';
-import { StoryRow, StoryViewer, type FeedItem, type Who } from '@/components/Stories';
+import { StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import { directions, LPA_CENTER, LPA_KM } from '@/lib/gc';
 import { norm, type Venue } from '@/lib/geo';
 import { addDays, nightChip, nightPhrase } from '@/lib/plans';
@@ -305,7 +305,7 @@ export function Salir({
   const list = useMemo(() => allSpots.filter((s) => s.club || rowOf.has(s.id) || my?.venue.id === s.id).sort((a, b) =>
     (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || Number(!!b.tickets_url) - Number(!!a.tickets_url) || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name)),
   [allSpots, rowOf, my]);
-  const top = list.slice(0, 5);
+  const top = list.filter((s) => (rowOf.get(s.id)?.people ?? 0) > 0).slice(0, 5);
 
   return (
     <div className="wrap page salir so">
@@ -363,18 +363,15 @@ export function Salir({
         ))}
       </div>
 
-      <StoryRow feed={feed} me={me} venues={allSpots.map((s) => ({ id: s.id, name: s.name }))} defaultVenue={plans[today]?.venue.id ?? null} title="Estados" />
 
       {my && (
         <div className="so-mine">
           <button type="button" className="so-mine-t" onClick={() => setOpen(my.venue.id)}>
-            <small>Tu plan {phrase}</small>
-            <b>{my.venue.name}</b>
+            {sel === today ? 'Hoy' : nightChip(sel, today)} vas a <b>{my.venue.name}</b>
           </button>
           {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={byId.get(my.venue.id)!.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
           <button type="button" className="so-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
           <button type="button" className="so-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
-          <VisPick value={my.vis} onChange={changeVis} compact />
         </div>
       )}
       {err && <p className="plerr" role="alert">{err}</p>}
@@ -405,7 +402,7 @@ export function Salir({
         {rows === undefined ? (
           <div className="plskel" aria-hidden><span /><span /><span /></div>
         ) : (
-          <ol className="so-top">
+          top.length === 0 ? <p className="so-empty">Aún no se ha apuntado nadie {phrase}. Busca tu sitio arriba y sé el primero.</p> : <ol className="so-top">
             {top.map((s, k) => {
               const r = rowOf.get(s.id);
               const n = r?.people ?? 0;
@@ -429,14 +426,13 @@ export function Salir({
                         {line}
                       </small>
                     </span>
-                    <Icon name="chev" size={16} />
+                    {s.tickets_url ? <span className="so-top-tix">Entradas</span> : <Icon name="chev" size={16} />}
                   </button>
                 </li>
               );
             })}
           </ol>
         )}
-        <p className="so-foot">¿Vas a otro sitio? Búscalo arriba.</p>
       </section>
 
       <section className="so-sec">
@@ -466,13 +462,12 @@ export function Salir({
                     <b>{c.name}</b>
                     <small>{f ? <>Va a <em>{f.venue}</em></> : nextOf(c.id) ?? `Sin plan ${phrase}`}</small>
                   </span>
-                  <span className="so-crew-n" title="Personas que ha conocido este mes"><b>{c.points}</b><small>{c.points === 1 ? 'persona' : 'personas'}</small></span>
+                  <span className="so-crew-n" title="Personas que ha conocido este mes"><b>{c.points}</b><small>{c.points === 1 ? 'conocida' : 'conocidas'}</small></span>
                 </button>
               </li>
             ))}
           </ul>
         )}
-        {hasLeague && crew.length > 0 && <p className="so-foot">Los números son las personas con las que cada uno ha intercambiado la tarjeta este mes.</p>}
       </section>
 
       {openSpot && (
@@ -555,16 +550,16 @@ export function Salir({
   );
 }
 
-function VisPick({ value, onChange, compact = false }: { value: Vis; onChange: (v: Vis) => void; compact?: boolean }) {
+function VisPick({ value, onChange }: { value: Vis; onChange: (v: Vis) => void }) {
   return (
-    <div className={`plvis${compact ? ' compact' : ''}`}>
+    <div className="plvis">
       <span className="plvis-k">¿Quién ve tu nombre?</span>
       <div className="plvis-o" role="radiogroup">
         {VIS.map((v) => (
           <button key={v.id} type="button" role="radio" aria-checked={v.id === value} className={v.id === value ? 'on' : ''} onClick={() => onChange(v.id)}>{v.t}</button>
         ))}
       </div>
-      {!compact && <small className="plvis-d">{VIS.find((v) => v.id === value)?.d}.</small>}
+      {<small className="plvis-d">{VIS.find((v) => v.id === value)?.d}.</small>}
     </div>
   );
 }
@@ -660,14 +655,8 @@ function VenueSheet({
         )}
         {n === 0 && <p className="small mute">Aún no va nadie de Vayro. Sé el primero.</p>}
 
-        {mine ? (
-          <div className="vs-yes"><Icon name="check" size={18} /> Vas {phrase}</div>
-        ) : (
-          <>
-            {otherPlan && <p className="small mute">Ahora mismo vas a {otherPlan}: si te apuntas aquí, se cambia.</p>}
-            <VisPick value={vis} onChange={onVis} />
-          </>
-        )}
+        {otherPlan && !mine && <p className="small mute">Ahora mismo vas a {otherPlan}: si te apuntas aquí, se cambia.</p>}
+        <VisPick value={vis} onChange={onVis} />
         {err && <p className="plerr" role="alert">{err}</p>}
         <div className="vs-acts">
           {mine
