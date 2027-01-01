@@ -15,7 +15,7 @@ import { createClient } from '@/lib/supabase/client';
 import { groupDelete, groupFeed, groupMvp, groupSend, groupVote, type Post } from './actions';
 import { NightStory, toShots } from './NightStory';
 
-export type Member = { profile_id: string; name: string; photo_url: string | null; ig: string | null; venue_id: string | null; venue: string | null; going: boolean; out: boolean; me: boolean };
+export type Member = { profile_id: string; name: string; photo_url: string | null; ig: string | null; venue_id: string | null; venue: string | null; going: boolean; declined: boolean; me: boolean };
 export type GState = { joined: boolean; moment_at: string | null; moment_open: boolean };
 export type MvpRow = { candidate_id: string; votes: number; mine: boolean };
 type Opt = { id: string; name: string };
@@ -58,7 +58,7 @@ export function GroupNight({
     setErr('');
     setPicking(false);
     const before = members;
-    setMembers((ms) => ms.map((m) => (m.me ? { ...m, going: !!venue, out: !venue, venue_id: venue?.id ?? null, venue: venue?.name ?? null } : m)));
+    setMembers((ms) => ms.map((m) => (m.me ? { ...m, going: !!venue, declined: !venue, venue_id: venue?.id ?? null, venue: venue?.name ?? null } : m)));
     start(async () => {
       const r = await groupVote(league, night, venue?.id ?? null);
       if (!r.ok) {
@@ -79,8 +79,8 @@ export function GroupNight({
   const withGroup = main ? main.who : [];
   const others = [
     ...going.filter((m) => m.venue_id !== main?.id),
-    ...members.filter((m) => m.out),
-    ...members.filter((m) => !m.going && !m.out),
+    ...members.filter((m) => m.declined),
+    ...members.filter((m) => !m.going && !m.declined),
   ];
 
   return (
@@ -111,13 +111,13 @@ export function GroupNight({
             <button type="button" onClick={() => setAsking(true)} disabled={pending}>No salgo</button>
           </span>
         </div>
-      ) : me?.out && !picking ? (
+      ) : me?.declined && !picking ? (
         <div className="gn-me out">
           <span className="gn-me-t"><small>{Cap(phrase)}</small><b>No sales</b></span>
           <span className="gn-me-a"><button type="button" onClick={() => setPicking(true)} disabled={pending}>Al final salgo</button></span>
         </div>
       ) : open ? (
-        <Picker phrase={phrase} spots={spots} venues={venues} myPlan={myPlan} pending={pending} onPick={vote} onOut={me?.out ? null : () => vote(null)} onCancel={joined || me?.out ? () => setPicking(false) : null} />
+        <Picker phrase={phrase} spots={spots} venues={venues} myPlan={myPlan} pending={pending} onPick={vote} onOut={me?.declined ? null : () => vote(null)} onCancel={joined || me?.declined ? () => setPicking(false) : null} />
       ) : null}
       {err && <p className="plerr" role="alert">{err}</p>}
 
@@ -140,9 +140,9 @@ export function GroupNight({
           {others.length ? (
             <ul>
               {others.map((m) => (
-                <li key={m.profile_id} className={m.going ? 'alt' : m.out ? 'out' : 'none'}>
+                <li key={m.profile_id} className={m.going ? 'alt' : m.declined ? 'out' : 'none'}>
                   <span className="gn-ring"><Avatar name={m.name} photoUrl={m.photo_url} /></span>
-                  <span className="gn-who"><b>{m.me ? 'Tú' : m.name}</b><small>{m.going ? m.venue : m.out ? 'No sale' : 'Sin decir'}</small></span>
+                  <span className="gn-who"><b>{m.me ? 'Tú' : m.name}</b><small>{m.going ? m.venue : m.declined ? 'No sale' : 'Sin decir'}</small></span>
                 </li>
               ))}
             </ul>

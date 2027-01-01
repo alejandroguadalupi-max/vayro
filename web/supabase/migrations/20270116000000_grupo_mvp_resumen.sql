@@ -51,7 +51,7 @@ $$;
 
 drop function if exists public.group_night(uuid, date);
 create function public.group_night(p_league uuid, p_night date)
-returns table (profile_id uuid, name text, photo_url text, ig text, venue_id text, venue text, going boolean, out boolean, me boolean)
+returns table (profile_id uuid, name text, photo_url text, ig text, venue_id text, venue text, going boolean, declined boolean, me boolean)
 language sql
 stable
 security definer
