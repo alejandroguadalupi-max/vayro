@@ -45,7 +45,7 @@ update public.venues
  where id = 'vy:5e0f1d00-0000-4000-8000-000000000001';
 
 -- ---------------------------------------------------------------------------
--- 2. Consentimiento para salir con tu nombre, y denuncias.
+-- 2. Consentimiento para salir con tu nombre, y tabla de estados.
 -- ---------------------------------------------------------------------------
 alter table public.profiles add column if not exists salir_consent_at timestamptz;
 
@@ -61,21 +61,7 @@ $$;
 revoke execute on function public.accept_salir_consent() from public, anon;
 grant execute on function public.accept_salir_consent() to authenticated;
 
-create table if not exists public.reports (
-  id uuid primary key default gen_random_uuid(),
-  reporter_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
-  reported_id uuid not null references public.profiles (id) on delete cascade,
-  reason text not null default '' check (char_length(reason) <= 300),
-  context text not null default '' check (char_length(context) <= 120),
-  created_at timestamptz not null default now()
-);
-create index if not exists reports_reported on public.reports (reported_id, created_at desc);
-alter table public.reports enable row level security;
-drop policy if exists reports_insert on public.reports;
-create policy reports_insert on public.reports for insert to authenticated with check (reporter_id = (select auth.uid()) and reported_id <> (select auth.uid()));
-drop policy if exists reports_own on public.reports;
-create policy reports_own on public.reports for select to authenticated using (reporter_id = (select auth.uid()));
-grant insert, select on public.reports to authenticated;
+-- Las denuncias van a public.reports (la misma tabla que las de perfiles; solo la usa el servidor).
 
 create table if not exists public.statuses (
   id uuid primary key default gen_random_uuid(),

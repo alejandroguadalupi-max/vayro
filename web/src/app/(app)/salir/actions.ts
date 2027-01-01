@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireProfile } from '@/lib/dal';
 import type { Venue } from '@/lib/geo';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
 export type Vis = 'anon' | 'friends' | 'all';
@@ -79,9 +80,13 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export async function reportPerson(id: string, reason: string, context: string): Promise<PlanResult> {
   const me = await requireProfile();
   if (!UUID.test(id) || id === me.id) return { ok: false, error: 'No se pudo enviar.' };
-  const supabase = await createClient();
-  const { error } = await supabase.from('reports').insert({ reported_id: id, reason: reason.trim().slice(0, 300), context: context.slice(0, 120) });
-  if (error) return { ok: false, error: isMissing(error.code) ? MISSING : 'No se pudo enviar.' };
+  // Misma tabla que las denuncias de perfiles: solo el servidor escribe y la lee.
+  const admin = createAdminClient();
+  const { count } = await admin.from('reports').select('id', { count: 'exact', head: true }).eq('reporter_id', me.id).gte('created_at', new Date(Date.now() - 3600_000).toISOString());
+  if ((count ?? 0) >= 5) return { ok: false, error: 'Has enviado varias denuncias. Inténtalo más tarde.' };
+  const details = `[${context.slice(0, 120)}] ${reason.trim()}`.slice(0, 500);
+  const { error } = await admin.from('reports').insert({ target_profile_id: id, reason: 'inappropriate', details, reporter_id: me.id });
+  if (error) return { ok: false, error: 'No se pudo enviar.' };
   return { ok: true };
 }
 
