@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/dal';
+import { SUPABASE_URL } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
 import { removePhotos, signedUrls, uploadPhoto } from '@/lib/uploads';
 import { syncOuting } from '@/lib/outing';
@@ -143,5 +144,31 @@ export async function groupMvp(league: string, night: string, candidate: string 
   if (error) return { ok: false, error: 'Falta un paso en la base de datos para votar al MVP.' };
   const MSG: Record<string, string> = { early: 'Se vota cuando acaba la noche.', date: 'La votación ya se cerró.', self: 'No puedes votarte a ti.', out: 'Solo votan los que salieron.' };
   if (data !== 'ok') return { ok: false, error: MSG[data as string] ?? 'No se pudo votar.' };
+  return { ok: true };
+}
+
+/**
+ * Cambiar el nombre y la foto del grupo. `photo`: undefined = dejar la que hay, null = quitarla,
+ * o una foto nueva que acabas de subir a tu carpeta.
+ */
+export async function updateGroup(league: string, name: string, photo: string | null | undefined): Promise<{ ok: boolean; error?: string }> {
+  const me = await requireProfile();
+  if (!isId(league)) return { ok: false, error: 'No se pudo guardar.' };
+  const n = name.trim().slice(0, 40);
+  if (!n) return { ok: false, error: 'Ponle un nombre al grupo.' };
+  const supabase = await createClient();
+  let p: string | null;
+  if (photo === undefined) {
+    const { data } = await supabase.from('leagues').select('photo_url').eq('id', league).maybeSingle();
+    p = (data as { photo_url?: string | null } | null)?.photo_url ?? null;
+  } else {
+    const own = `${SUPABASE_URL}/storage/v1/object/public/avatars/${me.id}/`;
+    if (photo !== null && (!photo.startsWith(own) || photo.length > 400)) return { ok: false, error: 'Esa foto no vale. Prueba a subirla otra vez.' };
+    p = photo;
+  }
+  const { data, error } = await supabase.rpc('update_league', { p_league: league, p_name: n, p_photo: p });
+  if (error) return { ok: false, error: 'Falta un paso en la base de datos para editar el grupo.' };
+  if (data !== 'ok') return { ok: false, error: 'No se pudo guardar.' };
+  revalidatePath('/grupo');
   return { ok: true };
 }

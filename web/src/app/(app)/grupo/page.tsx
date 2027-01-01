@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { localDate } from '@/lib/contacts';
 import { requireProfile } from '@/lib/dal';
@@ -10,7 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import { signedUrls } from '@/lib/uploads';
 import { syncOuting } from '@/lib/outing';
 import { groupFeed, type Post } from './actions';
-import { LeagueForms, LeaveGroup, ShareLeague } from './Forms';
+import { GroupHead, LeagueForms, LeaveGroup, ShareLeague } from './Forms';
 import { GroupNight, type GState, type Member, type MvpRow } from './GroupNight';
 import { Summaries } from './NightStory';
 import { purgeExpiredNights } from '@/lib/group-purge';
@@ -55,6 +54,8 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
 
   // Lo que tiene más de 48 horas desde que acabó la noche, fuera.
   await purgeExpiredNights(addDays(today, -2));
+  const photoRes = await supabase.from('leagues').select('photo_url').eq('id', current.id).maybeSingle();
+  const groupPhoto = photoRes.error ? null : ((photoRes.data as { photo_url?: string | null } | null)?.photo_url ?? null);
   const memRes = await supabase.rpc('group_memories', { p_league: current.id });
   const mems = (memRes.error ? [] : memRes.data ?? []) as Mem[];
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(sp.n ?? '') ? sp.n! : null;
@@ -85,15 +86,9 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="wrap page grp" style={{ maxWidth: 620 }}>
-      <header className="grp-h">
-        <div className="grp-id">
-          <small>Tu grupo</small>
-          <h1>{current.name}</h1>
-          <span className="grp-faces" aria-hidden>{members.slice(0, 6).map((m) => <Avatar key={m.profile_id} name={m.name} photoUrl={m.photo_url} />)}</span>
-          <span className="grp-n">{members.length} {members.length === 1 ? 'miembro' : 'miembros'}</span>
-        </div>
+      <GroupHead id={current.id} me={me.id} name={current.name} photo={groupPhoto} members={members.length} faces={members.map((m) => ({ id: m.profile_id, name: m.name, photo: m.photo_url }))}>
         <ShareLeague name={current.name} code={current.code} url={`${SITE_URL}/grupo?unirse=${current.code}`} />
-      </header>
+      </GroupHead>
       {leagues.length > 1 && (
         <div className="lgtabs" role="tablist">
           {leagues.map((l) => (

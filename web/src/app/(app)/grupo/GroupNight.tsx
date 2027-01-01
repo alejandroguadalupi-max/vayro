@@ -75,13 +75,12 @@ export function GroupNight({
     for (const m of going) if (m.venue_id) t.set(m.venue_id, { id: m.venue_id, name: m.venue ?? '', who: [...(t.get(m.venue_id)?.who ?? []), m] });
     return [...t.values()].sort((a, b) => b.who.length - a.who.length);
   }, [going]);
-  const main = spots[0] ?? null;
-  const withGroup = main ? main.who : [];
-  const others = [
-    ...going.filter((m) => m.venue_id !== main?.id),
-    ...members.filter((m) => m.declined),
-    ...members.filter((m) => !m.going && !m.declined),
-  ];
+  const declined = members.filter((m) => m.declined);
+  const quiet = members.filter((m) => !m.going && !m.declined);
+  const names = (ms: Member[]) => {
+    const n = ms.map((m) => (m.me ? 'Tú' : m.name));
+    return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : n[0] ?? '';
+  };
 
   return (
     <div className="gn">
@@ -121,34 +120,6 @@ export function GroupNight({
       ) : null}
       {err && <p className="plerr" role="alert">{err}</p>}
 
-      <section className="gn-split" aria-label="Quién sale">
-        <div className="gn-side main">
-          <p className="gn-side-k">{main ? <>Con el grupo · <b>{main.name}</b></> : ended ? 'Con el grupo' : 'Aún no sale nadie'}</p>
-          {withGroup.length ? (
-            <ul>
-              {withGroup.map((m) => (
-                <li key={m.profile_id} className="on">
-                  <span className="gn-ring"><Avatar name={m.name} photoUrl={m.photo_url} /></span>
-                  <span className="gn-who"><b>{m.me ? 'Tú' : m.name}</b>{m.ig && !m.me && <small>@{m.ig}</small>}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="gn-side-e">{ended ? 'Nadie' : 'Sé el primero en decir a dónde vas.'}</p>}
-        </div>
-        <div className="gn-side">
-          <p className="gn-side-k">Otros planes</p>
-          {others.length ? (
-            <ul>
-              {others.map((m) => (
-                <li key={m.profile_id} className={m.going ? 'alt' : m.declined ? 'out' : 'none'}>
-                  <span className="gn-ring"><Avatar name={m.name} photoUrl={m.photo_url} /></span>
-                  <span className="gn-who"><b>{m.me ? 'Tú' : m.name}</b><small>{m.going ? m.venue : m.declined ? 'No sale' : 'Sin decir'}</small></span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="gn-side-e">Todos con el grupo</p>}
-        </div>
-      </section>
 
       {asking && (
         <Confirm
@@ -184,6 +155,24 @@ export function GroupNight({
           <p>{ended ? 'Solo ven el resumen, el chat y el MVP quienes salieron.' : 'Di a dónde vas y entras en el chat, las fotos y la foto de grupo sorpresa.'}</p>
         </div>
       )}
+
+      <section className="gw" aria-label="Quién sale">
+        <p className="gw-k">Quién sale</p>
+        {spots.length === 0 && <p className="gw-e">{ended ? 'Nadie del grupo salió.' : 'Nadie ha dicho aún a dónde va.'}</p>}
+        {spots.map((sp, k) => (
+          <div key={sp.id} className={`gw-row${k === 0 ? ' main' : ''}`}>
+            <span className="gw-faces" aria-hidden>{sp.who.slice(0, 4).map((m) => <Avatar key={m.profile_id} name={m.name} photoUrl={m.photo_url} />)}</span>
+            <span className="gw-t"><b>{sp.name}</b><small>{names(sp.who)}</small></span>
+            {k === 0 && spots.length > 1 && <em>La mayoría</em>}
+          </div>
+        ))}
+        {(declined.length > 0 || quiet.length > 0) && (
+          <p className="gw-rest">
+            {declined.length > 0 && <span>No salen: {declined.map((m) => (m.me ? 'tú' : m.name)).join(', ')}</span>}
+            {quiet.length > 0 && <span>Sin decir: {quiet.map((m) => (m.me ? 'tú' : m.name)).join(', ')}</span>}
+          </p>
+        )}
+      </section>
     </div>
   );
 }
@@ -451,9 +440,7 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
 
   const time = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: tz });
   const shots = toShots(real);
-  const lastPost = posts[posts.length - 1];
   const unread = full ? 0 : Math.max(0, posts.length - seen);
-  const faces = [...new Map(real.filter((p) => !p.mine).map((p) => [p.profile_id, p])).values()].slice(-3);
   const banner = momentOpen ? (
     <div className="gt-now">
       <span className="gt-now-t"><small>Foto de grupo</small><b>Ahora · quedan {mmss(left)}</b><span>Juntaos todos y sacadla antes de que acabe el tiempo.</span></span>
@@ -481,18 +468,37 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
         </button>
       )}
 
-      <button type="button" className="gc-card" onClick={() => setFull(true)}>
-        <span className="gc-card-av">
-          {faces.length ? faces.map((p) => <Avatar key={p.profile_id} name={p.name} photoUrl={p.avatar} />) : <span className="gc-card-ic"><Icon name="chat" size={18} /></span>}
-        </span>
-        <span className="gc-card-t">
-          <span className="gc-card-r"><b>Chat de la noche</b>{lastPost && <small>{time(lastPost.at)}</small>}</span>
-          <span className="gc-card-r">
-            <small className={unread ? 'new' : ''}>{lastPost ? `${lastPost.mine ? 'Tú' : lastPost.name}: ${lastPost.body || (lastPost.moment ? 'Foto de grupo' : 'Foto')}` : 'Aún no hay mensajes. Escribid el primero.'}</small>
-            {unread > 0 && <i>{unread > 99 ? '99+' : unread}</i>}
-          </span>
-        </span>
-      </button>
+      <div className="gp">
+        <button type="button" className="gp-h" onClick={() => setFull(true)}>
+          <b>Chat de la noche</b>
+          {unread > 0 ? <i>{unread > 99 ? '99+' : unread} nuevos</i> : <small>{crew} {crew === 1 ? 'persona' : 'personas'}</small>}
+          <Icon name="chev" size={16} />
+        </button>
+        <button type="button" className="gp-list" onClick={() => setFull(true)} aria-label="Abrir el chat">
+          {posts.length === 0 ? (
+            <span className="gp-empty">Aún no hay mensajes. Abrid la noche: a qué hora quedáis, dónde…</span>
+          ) : posts.slice(-3).map((p) => (
+            <span key={p.id} className={`gp-m${p.mine ? ' me' : ''}`}>
+              {!p.mine && <Avatar name={p.name} photoUrl={p.avatar} />}
+              <span className="gp-b">
+                {!p.mine && <small>{p.name}</small>}
+                {p.photo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={p.photo} alt="" />
+                ) : null}
+                {p.body && <span>{p.body}</span>}
+              </span>
+            </span>
+          ))}
+        </button>
+        {open && (
+          <button type="button" className="gp-in" onClick={() => setFull(true)}>
+            <Icon name="image" size={18} />
+            <span>Escribe al grupo…</span>
+            <span className="gp-send"><Icon name="send" size={15} /></span>
+          </button>
+        )}
+      </div>
 
       {!state.moment_at && tonight && open && crew >= 1 && (
         <p className="gt-hint"><Icon name="clock" size={15} /><span>A una hora sorpresa de la noche os llegará el aviso para la <b>foto de grupo</b>. Tendréis 15 minutos.</span></p>
