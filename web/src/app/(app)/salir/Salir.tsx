@@ -6,26 +6,32 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
+import { StoryRow, StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import type { Spot as MapSpot } from '@/components/GCMap';
-import { directions, GC_CENTER, ZONES, zoneLabel, zoneOf, type ZoneId } from '@/lib/gc';
+import { directions, LPA_CENTER, LPA_KM, type ZoneId } from '@/lib/gc';
 import { norm, type Venue } from '@/lib/geo';
 import { addDays, nightChip, nightPhrase } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/client';
-import { addVenue, clearPlan, savePlan, setPlanVisibility, type Vis } from './actions';
+import { acceptConsent, blockPerson, clearPlan, reportPerson, savePlan, setPlanVisibility, type Vis } from './actions';
 
 const GCMap = dynamic(() => import('@/components/GCMap').then((m) => m.GCMap), { ssr: false, loading: () => <div className="gcm loading" /> });
 
-export type Spot = Venue & { zone: string; featured: boolean; promo: string };
+export type Spot = Venue & { zone: string; featured: boolean; promo: string; tickets_url: string; addr: string };
 export type WeekRow = { night: string; venue_id: string; people: number };
 export type MyPlan = { night: string; vis: Vis; venue: Venue };
 export type Friend = { profile_id: string; name: string; photo_url: string | null; night: string; venue_id: string; venue: string };
-type Person = { name: string; photo: string | null; handle: string };
+/** Quien va y te deja ver su nombre. `st` = ha subido estados hoy. */
+type Person = { id?: string; name: string; photo: string | null; handle: string; st?: boolean };
 export type NightRow = { venue_id: string; name: string; lat: number; lng: number; km: number; people: number; mine: boolean; names: Person[] };
+/** Alguien con quien os habéis dado ❤️ los dos y sale esa noche. */
+export type Crush = { profile_id: string; name: string; photo_url: string | null; venue_id: string; venue: string; together: boolean };
+
+const ZONE: ZoneId = 'lpa';
 
 const VIS: { id: Vis; t: string; d: string }[] = [
-  { id: 'all', t: 'Todo el mundo', d: 'Tu nombre sale en la lista de la discoteca' },
-  { id: 'friends', t: 'Mis amigos de la Liga', d: 'Para los demás eres un número más' },
-  { id: 'anon', t: 'Nadie', d: 'Solo sumas al número de gente que va' },
+  { id: 'all', t: 'Con mi nombre', d: 'Te ven con nombre y foto quienes también van a esa discoteca (y tu Liga)' },
+  { id: 'friends', t: 'Solo mi Liga', d: 'Tus amigos de la Liga te ven; para los demás eres un número más' },
+  { id: 'anon', t: 'Incógnito', d: 'Solo sumas al número. Salvo coincidencia secreta: alguien con quien os hayáis dado ❤️ los dos y vaya al mismo sitio' },
 ];
 
 const readVis = (): Vis => {
@@ -49,23 +55,27 @@ function who(ps: Person[], hidden = 0): string {
 const flames = (n: number) => (n >= 30 ? '🔥🔥🔥' : n >= 12 ? '🔥🔥' : n >= 4 ? '🔥' : '');
 
 export function Salir({
-  today, start, focus, spots, week, mine, friends, hasLeague, initialNight, ready,
+  today, start, focus, spots, week, mine, friends, hasLeague, initialNight, feed, me, consented, ready,
 }: {
   today: string; start: string; focus: string | null; spots: Spot[]; week: WeekRow[]; mine: MyPlan[]; friends: Friend[];
-  hasLeague: boolean; initialNight: { night: string; rows: NightRow[] }; ready: boolean;
+  hasLeague: boolean; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
 }) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
   const [sel, setSel] = useState(start);
-  const [zone, setZone] = useState<ZoneId>('todo');
+  const zone = ZONE;
   const [cache, setCache] = useState<Record<string, NightRow[]>>({ [initialNight.night]: initialNight.rows });
+  const [crushes, setCrushes] = useState<Record<string, Crush[]>>({ [initialNight.night]: initialNight.crush });
   const [weekRows, setWeekRows] = useState(week);
   const [plans, setPlans] = useState<Record<string, { venue: Venue; vis: Vis }>>(() => Object.fromEntries(mine.map((p) => [p.night, { venue: p.venue, vis: p.vis }])));
-  const [extra, setExtra] = useState<Spot[]>([]);
   const [open, setOpen] = useState<string | null>(focus);
   const [picker, setPicker] = useState(false);
   const [all, setAll] = useState(false);
   const [vis, setVis] = useState<Vis>('friends');
   const [err, setErr] = useState('');
+  const [consent, setConsent] = useState(consented);
+  const [asking, setAsking] = useState<null | { venue: Venue; v: Vis }>(null);
+  const [story, setStory] = useState<Who | null>(null);
+  const [person, setPerson] = useState<Person | null>(null);
   const [pending, startT] = useTransition();
   const sb = useRef<ReturnType<typeof createClient> | null>(null);
   const db = () => (sb.current ??= createClient());
@@ -76,8 +86,12 @@ export function Salir({
   }, []);
 
   const loadNight = useCallback(async (night: string) => {
-    const { data, error } = await db().rpc('night_venues', { p_night: night, p_lat: GC_CENTER.lat, p_lng: GC_CENTER.lng, p_km: 60 });
-    if (!error) setCache((c) => ({ ...c, [night]: (data ?? []) as NightRow[] }));
+    const [nv, cr] = await Promise.all([
+      db().rpc('night_venues', { p_night: night, p_lat: LPA_CENTER.lat, p_lng: LPA_CENTER.lng, p_km: LPA_KM }),
+      db().rpc('night_crush', { p_night: night }),
+    ]);
+    if (!nv.error) setCache((c) => ({ ...c, [night]: (nv.data ?? []) as NightRow[] }));
+    if (!cr.error) setCrushes((c) => ({ ...c, [night]: (cr.data ?? []) as Crush[] }));
   }, []);
   const loadWeek = useCallback(async () => {
     const { data, error } = await db().rpc('island_nights', { p_from: today, p_to: addDays(today, 6) });
@@ -105,14 +119,16 @@ export function Salir({
     };
   }, [sel, loadNight, loadWeek]);
 
-  const allSpots = useMemo(() => [...spots, ...extra.filter((e) => !spots.some((s) => s.id === e.id))], [spots, extra]);
+  const allSpots = spots;
   const byId = useMemo(() => new Map(allSpots.map((s) => [s.id, s])), [allSpots]);
-  const rows = cache[sel];
+  // Solo Las Palmas: lo que queda fuera no cuenta (ni en el número ni en el ranking).
+  const rows = useMemo(() => cache[sel]?.filter((r) => byId.has(r.venue_id)), [cache, sel, byId]);
+  const crush = crushes[sel] ?? [];
+  const tickets = useMemo(() => allSpots.filter((s) => s.tickets_url), [allSpots]);
   const rowOf = useMemo(() => new Map((rows ?? []).map((r) => [r.venue_id, r])), [rows]);
   const my = plans[sel];
   const phrase = nightPhrase(sel, today);
   const Phrase = phrase[0].toUpperCase() + phrase.slice(1);
-  const inZone = (s: { zone: string }) => zone === 'todo' || s.zone === zone;
 
   const totals = useMemo(() => {
     const m = new Map<string, number>();
@@ -126,13 +142,20 @@ export function Salir({
     return { id: s.id, name: s.name, lat: s.lat, lng: s.lng, count: r?.people ?? 0, mine: my?.venue.id === s.id, hot: (r?.people ?? 0) >= 12, featured: s.featured };
   }), [allSpots, rowOf, my]);
 
-  const top = useMemo(() => (rows ?? [])
-    .filter((r) => inZone(byId.get(r.venue_id) ?? { zone: '' }))
+  const top = useMemo(() => [...(rows ?? [])]
     .sort((a, b) => b.people - a.people)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    .slice(0, 10), [rows, zone, byId]);
+    .slice(0, 10), [rows]);
 
   const go = (venue: Venue, v: Vis = my?.vis ?? vis) => {
+    // La primera vez que sales con tu nombre, lo aceptas expresamente (+18).
+    if (v !== 'anon' && !consent) {
+      setAsking({ venue, v });
+      return;
+    }
+    goNow(venue, v);
+  };
+
+  const goNow = (venue: Venue, v: Vis) => {
     const night = sel;
     const before = plans[night];
     setErr('');
@@ -159,6 +182,10 @@ export function Salir({
 
   const changeVis = (v: Vis) => {
     const night = sel;
+    if (plans[night] && v !== 'anon' && !consent) {
+      setAsking({ venue: plans[night].venue, v });
+      return;
+    }
     if (!plans[night]) {
       setVis(v);
       return;
@@ -216,7 +243,7 @@ export function Salir({
   return (
     <div className="wrap page salir">
       <header className="sl-h">
-        <p className="hkick"><Icon name="pin" size={14} /> Gran Canaria</p>
+        <p className="hkick"><Icon name="pin" size={14} /> Las Palmas de Gran Canaria</p>
         <h1>¿Dónde salís?</h1>
         <p className="sl-sub">
           {tonightTotal > 0
@@ -261,11 +288,27 @@ export function Salir({
       {err && <p className="plerr" role="alert">{err}</p>}
       {!ready && <p className="plerr soft">Falta un paso en la base de datos para activar los planes.</p>}
 
-      <div className="sl-zones" role="tablist" aria-label="Zona">
-        {ZONES.map((z) => (
-          <button key={z.id} type="button" role="tab" aria-selected={z.id === zone} className={z.id === zone ? 'on' : ''} onClick={() => setZone(z.id)}>{z.label}</button>
-        ))}
-      </div>
+      {crush.map((c) => (
+        <button key={c.profile_id} type="button" className="sl-crush" onClick={() => setOpen(c.venue_id)}>
+          <Avatar name={c.name} photoUrl={c.photo_url} />
+          <span>
+            <b>💘 {c.together ? `Coincidencia: ${c.name} también va a ${c.venue}` : `${c.name} va a ${c.venue} ${phrase}`}</b>
+            <small>Os habéis dado ❤️ los dos. {c.together ? 'Nadie más lo sabe.' : '¿Te apuntas?'}</small>
+          </span>
+        </button>
+      ))}
+
+      <StoryRow feed={feed} me={me} venues={allSpots.map((s) => ({ id: s.id, name: s.name }))} defaultVenue={plans[today]?.venue.id ?? null} />
+
+      {tickets.map((t) => (
+        <div key={t.id} className="sl-tix">
+          <button type="button" className="sl-tix-t" onClick={() => setOpen(t.id)}>
+            <span className="sl-tix-ic">🎟️</span>
+            <span><b>Entradas para {t.name}</b><small>{t.promo || 'Compra tu entrada antes de ir'}</small></span>
+          </button>
+          <a className="btn acc sm" href={t.tickets_url} target="_blank" rel="noopener sponsored">Comprar</a>
+        </div>
+      ))}
 
       <div className="sl-map">
         <GCMap spots={mapSpots} selected={open} onPick={setOpen} zone={zone} tall />
@@ -273,11 +316,11 @@ export function Salir({
       </div>
 
       <section className="sl-sec">
-        <h2>{Phrase}{zone !== 'todo' ? ` en ${zoneLabel(zone)}` : ''}</h2>
+        <h2>{Phrase} en Las Palmas</h2>
         {rows === undefined ? (
           <div className="plskel" aria-hidden><span /><span /><span /></div>
         ) : top.length === 0 ? (
-          <p className="plempty">Aún nadie ha dicho dónde sale {phrase}{zone !== 'todo' ? ` por ${zoneLabel(zone)}` : ''}. Apúntate y serás el primero: los demás lo verán en el mapa.</p>
+          <p className="plempty">Aún nadie ha dicho dónde sale {phrase}. Apúntate y serás el primero: los demás lo verán en el mapa.</p>
         ) : (
           <ol className="sl-top">
             {top.map((r, i) => {
@@ -291,7 +334,7 @@ export function Salir({
                     <span className="sl-pos">{i + 1}</span>
                     <span className="sl-t">
                       <b>{r.name} {flames(r.people)}</b>
-                      <small>{s ? zoneLabel(s.zone as ZoneId) : ''}{r.names.length > 0 && <> · {who(r.names, hidden)}</>}{me && ' · tú también'}</small>
+                      <small>{s?.tickets_url ? '🎟️ Entradas · ' : ''}{r.names.length > 0 ? who(r.names, hidden) : r.mine ? '' : 'Apúntate para ver quién va'}{me && (r.names.length ? ' · tú también' : 'Vas tú')}</small>
                       <span className="sl-bar"><i style={{ width: `${Math.max(8, (r.people / max) * 100)}%` }} /></span>
                     </span>
                     <span className="sl-n"><b>{r.people}</b><small>{r.people === 1 ? 'va' : 'van'}</small></span>
@@ -339,16 +382,16 @@ export function Salir({
 
       <section className="sl-sec">
         <button type="button" className="sl-allbtn" onClick={() => setAll((x) => !x)} aria-expanded={all}>
-          Todas las discotecas{zone !== 'todo' ? ` de ${zoneLabel(zone)}` : ''} ({allSpots.filter(inZone).length}) <Icon name="chev" size={14} />
+          Todas las discotecas de Las Palmas ({allSpots.length}) <Icon name="chev" size={14} />
         </button>
         {all && (
           <ul className="pllist sl-all">
-            {allSpots.filter(inZone).sort((a, b) => (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || a.name.localeCompare(b.name)).map((s) => {
+            {[...allSpots].sort((a, b) => (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || a.name.localeCompare(b.name)).map((s) => {
               const n = rowOf.get(s.id)?.people ?? 0;
               return (
                 <li key={s.id}>
                   <button type="button" className={my?.venue.id === s.id ? 'on' : ''} onClick={() => setOpen(s.id)}>
-                    <span className="pll-t"><b>{s.name}</b><small>{zoneLabel(s.zone as ZoneId)}</small></span>
+                    <span className="pll-t"><b>{s.name}{s.tickets_url ? ' 🎟️' : ''}</b><small>{s.addr || 'Las Palmas'}</small></span>
                     {n > 0 && <span className="pll-n">{n} {n === 1 ? 'va' : 'van'}</span>}
                   </button>
                 </li>
@@ -356,7 +399,6 @@ export function Salir({
             })}
           </ul>
         )}
-        <button type="button" className="plmissing" onClick={() => setPicker(true)}>¿Falta tu discoteca? <b>Añádela en el mapa</b></button>
       </section>
 
       {openSpot && (
@@ -374,6 +416,8 @@ export function Salir({
           onGo={() => go(openSpot)}
           onDrop={drop}
           onShare={() => share(openSpot)}
+          crush={crush.filter((c) => c.venue_id === openSpot.id)}
+          onPerson={setPerson}
           err={err}
           onClose={() => { setOpen(null); }}
         />
@@ -385,10 +429,60 @@ export function Salir({
           rowOf={rowOf}
           phrase={phrase}
           onPick={(id) => { setPicker(false); setOpen(id); }}
-          onAdded={(v) => { setExtra((x) => [...x, v]); setPicker(false); setOpen(v.id); }}
           onClose={() => setPicker(false)}
         />
       )}
+
+      {asking && (
+        <Consent
+          vis={asking.v}
+          onOk={async () => {
+            const r = await acceptConsent();
+            if (!r.ok) {
+              setErr(r.error);
+              setAsking(null);
+              return;
+            }
+            setConsent(true);
+            const a = asking;
+            setAsking(null);
+            if (plans[sel]?.venue.id === a.venue.id) {
+              // Solo cambiaba la visibilidad del plan que ya tenía.
+              setPlans((p) => ({ ...p, [sel]: { ...p[sel], vis: a.v } }));
+              setVis(a.v);
+              startT(async () => {
+                const x = await setPlanVisibility(sel, a.v);
+                if (!x.ok) setErr(x.error);
+                await loadNight(sel);
+              });
+            } else {
+              goNow(a.venue, a.v);
+            }
+          }}
+          onAnon={() => {
+            const a = asking;
+            setAsking(null);
+            if (plans[sel]?.venue.id === a.venue.id) changeVis('anon');
+            else go(a.venue, 'anon');
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
+
+      {person && (
+        <PersonSheet
+          p={person}
+          venue={openSpot?.name ?? ''}
+          onStory={() => {
+            const p = person;
+            setPerson(null);
+            if (p.id) setStory({ id: p.id, name: p.name, photo: p.photo });
+          }}
+          onClose={() => setPerson(null)}
+        />
+      )}
+
+      {story && <StoryViewer who={story} mine={story.id === me.id} onClose={() => setStory(null)} />}
     </div>
   );
 }
@@ -407,34 +501,55 @@ function VisPick({ value, onChange, compact = false }: { value: Vis; onChange: (
   );
 }
 
-/** Ficha de una discoteca: quién va, cómo va la semana, apuntarse, cómo llegar y compartir. */
+/** Ficha de una discoteca: entradas, quién va (si tú también vas), la semana, apuntarse, cómo llegar y compartir. */
 function VenueSheet({
-  spot, row, week, phrase, mine, otherPlan, vis, onVis, pending, friends, onGo, onDrop, onShare, err, onClose,
+  spot, row, week, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, err, onClose,
 }: {
   spot: Spot; row: NightRow | null; week: { d: string; label: string; n: number; on: boolean }[]; phrase: string; mine: boolean; otherPlan: string | null;
-  vis: Vis; onVis: (v: Vis) => void; pending: boolean; friends: Friend[]; onGo: () => void; onDrop: () => void; onShare: () => void; err: string; onClose: () => void;
+  vis: Vis; onVis: (v: Vis) => void; pending: boolean; friends: Friend[]; crush: Crush[]; onGo: () => void; onDrop: () => void; onShare: () => void;
+  onPerson: (p: Person) => void; err: string; onClose: () => void;
 }) {
   const n = row?.people ?? 0;
-  const hidden = row ? Math.max(0, row.people - row.names.length - (row.mine ? 1 : 0)) : 0;
+  const people = row?.names ?? [];
+  const hidden = row ? Math.max(0, row.people - people.length - (row.mine ? 1 : 0)) : 0;
   const max = Math.max(1, ...week.map((w) => w.n));
   return (
     <Sheet title={spot.name} onClose={onClose}>
       <div className="vs">
-        <p className="vs-k">{zoneLabel(spot.zone as ZoneId)}{spot.featured && <span className="vs-feat">Destacada</span>}</p>
-        {spot.promo && <p className="vs-promo">🎟️ {spot.promo}</p>}
+        <p className="vs-k">{spot.addr || 'Las Palmas'}{spot.featured && <span className="vs-feat">Destacada</span>}</p>
+        {spot.promo && <p className="vs-promo">✨ {spot.promo}</p>}
+        {spot.tickets_url && (
+          <a className="vs-tix" href={spot.tickets_url} target="_blank" rel="noopener sponsored">
+            <span>🎟️</span><span><b>Comprar entradas</b><small>Asegura tu entrada antes de ir</small></span><Icon name="chev" />
+          </a>
+        )}
 
         <div className="vs-now">
           <span className="vs-num"><b>{n}</b><small>{n === 1 ? 'persona va' : 'personas van'} {phrase}</small></span>
           <span className="vs-fl">{flames(n)}</span>
         </div>
 
-        {row && row.names.length > 0 ? (
-          <div className="vs-people">
-            <div className="vs-faces">{row.names.slice(0, 8).map((p) => <Avatar key={p.handle} name={p.name} photoUrl={p.photo} />)}</div>
-            <p>{who(row.names, hidden)}{mine && ' y tú'}</p>
-          </div>
+        {crush.map((c) => <p key={c.profile_id} className="vs-crush">💘 {c.name} también va. Os habéis dado ❤️ los dos.</p>)}
+
+        {people.length > 0 ? (
+          <>
+            <ul className="vs-ppl" aria-label="Quién va">
+              {people.map((p, k) => (
+                <li key={p.id ?? p.handle ?? k}>
+                  <button type="button" className={p.st ? 'st' : ''} onClick={() => onPerson(p)} aria-label={p.name}>
+                    <span className="vs-pav"><Avatar name={p.name} photoUrl={p.photo} size="md" /></span>
+                    <small>{p.name}</small>
+                  </button>
+                </li>
+              ))}
+              {hidden > 0 && <li className="vs-more"><span>+{hidden}</span><small>más</small></li>}
+            </ul>
+            {people.some((p) => p.st) && <p className="vs-hint">Los del círculo de color han subido estados: tócalos para verlos.</p>}
+          </>
+        ) : n > 0 && !mine ? (
+          <p className="vs-lock"><Icon name="lock" size={14} /> Apúntate para ver quién va. Solo quienes van a {spot.name} ven los nombres de los demás.</p>
         ) : n > 0 ? (
-          <p className="small mute">{mine && n === 1 ? 'De momento solo vas tú. Comparte tu plan y que se apunten.' : 'Los que van no enseñan su nombre.'}</p>
+          <p className="small mute">{n === 1 ? 'De momento solo vas tú. Comparte tu plan y que se apunten.' : 'Los demás van en incógnito o solo para su Liga.'}</p>
         ) : (
           <p className="small mute">Aún no va nadie de Vayro. Sé el primero: saldrá en el mapa.</p>
         )}
@@ -471,76 +586,95 @@ function VenueSheet({
   );
 }
 
-/** Buscar discoteca o añadir la que falte marcándola en el mapa. */
-function Picker({ spots, rowOf, phrase, onPick, onAdded, onClose }: {
-  spots: Spot[]; rowOf: Map<string, NightRow>; phrase: string; onPick: (id: string) => void; onAdded: (v: Spot) => void; onClose: () => void;
+/** Buscar discoteca de Las Palmas. Las discotecas las cargamos nosotros: no se pueden añadir. */
+function Picker({ spots, rowOf, phrase, onPick, onClose }: {
+  spots: Spot[]; rowOf: Map<string, NightRow>; phrase: string; onPick: (id: string) => void; onClose: () => void;
 }) {
   const [q, setQ] = useState('');
-  const [zone, setZone] = useState<ZoneId>('todo');
-  const [adding, setAdding] = useState(false);
-  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
-  const [name, setName] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, start] = useTransition();
   const list = useMemo(() => {
     const n = norm(q);
     return spots
-      .filter((s) => (zone === 'todo' || s.zone === zone) && (!n || norm(s.name).includes(n)))
-      .sort((a, b) => (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || a.name.localeCompare(b.name));
-  }, [spots, q, zone, rowOf]);
-
-  if (adding) {
-    return (
-      <Sheet title="Añadir discoteca" onClose={onClose}>
-        <div className="plnew">
-          <p className="small">Acerca el mapa y toca el sitio exacto de la discoteca. Si ya la había añadido alguien, usaremos esa.</p>
-          <GCMap spots={spots.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng }))} zone={zone} addMode point={point} onPoint={setPoint} />
-          <input className="plnew-i" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre de la discoteca" maxLength={80} />
-          {err && <p className="plerr">{err}</p>}
-          <button
-            type="button"
-            className="btn acc wide"
-            disabled={busy}
-            onClick={() => {
-              if (!point) return setErr('Toca en el mapa dónde está.');
-              if (name.trim().length < 2) return setErr('Escribe su nombre.');
-              setErr('');
-              start(async () => {
-                const r = await addVenue(name, point.lat, point.lng);
-                if (!r.ok) setErr(r.error);
-                else if (r.venue) onAdded({ ...r.venue, zone: zoneOf(r.venue.lat, r.venue.lng), featured: false, promo: '' });
-              });
-            }}
-          >
-            {busy ? 'Añadiendo…' : 'Añadir'}
-          </button>
-          <button type="button" className="plmissing" onClick={() => setAdding(false)}>Volver a la lista</button>
-        </div>
-      </Sheet>
-    );
-  }
+      .filter((s) => !n || norm(s.name).includes(n))
+      .sort((a, b) => (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
+  }, [spots, q, rowOf]);
 
   return (
     <Sheet title={`¿Dónde vas ${phrase}?`} onClose={onClose}>
       <label className="plsearch"><Icon name="search" size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar discoteca" aria-label="Buscar discoteca" /></label>
-      <div className="sl-zones in">
-        {ZONES.map((z) => <button key={z.id} type="button" className={z.id === zone ? 'on' : ''} onClick={() => setZone(z.id)}>{z.label}</button>)}
-      </div>
       <ul className="pllist">
         {list.map((s) => {
           const n = rowOf.get(s.id)?.people ?? 0;
           return (
             <li key={s.id}>
               <button type="button" onClick={() => onPick(s.id)}>
-                <span className="pll-t"><b>{s.name}</b><small>{zoneLabel(s.zone as ZoneId)}</small></span>
+                <span className="pll-t"><b>{s.name}{s.tickets_url ? ' 🎟️' : ''}</b><small>{s.addr || 'Las Palmas'}</small></span>
                 {n > 0 && <span className="pll-n">{n} {n === 1 ? 'va' : 'van'}</span>}
               </button>
             </li>
           );
         })}
-        {list.length === 0 && <li className="pll-empty">No encontramos «{q}». Puedes añadirla tú.</li>}
+        {list.length === 0 && <li className="pll-empty">No encontramos «{q}» en Las Palmas.</li>}
       </ul>
-      <button type="button" className="plmissing" onClick={() => setAdding(true)}>¿No sale la tuya? <b>Márcala en el mapa</b></button>
+    </Sheet>
+  );
+}
+
+/** La primera vez que sales con tu nombre: qué se ve y a quién. Aceptarlo es obligatorio (+18). */
+function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise<void>; onAnon: () => void; onClose: () => void }) {
+  const [adult, setAdult] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet title="Antes de salir con tu nombre" onClose={onClose}>
+      <ul className="howto">
+        <li><span>👀</span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a esa discoteca esa noche, y tus amigos de la Liga.</> : <><b>Solo te verán tus amigos de la Liga</b>, con tu nombre y tu foto.</>}</span></li>
+        <li><span>🔢</span><span>El resto de la gente solo ve <b>cuántos</b> van, nunca quién.</span></li>
+        <li><span>💘</span><span>Si tú y alguien os habéis dado ❤️ los dos, veréis a dónde va el otro.</span></li>
+        <li><span>🕶️</span><span>Puedes pasar a <b>incógnito</b> o borrar tu plan cuando quieras. Se borra solo a los 7 días.</span></li>
+        <li><span>🚩</span><span>Si alguien te molesta, tócale en la lista para <b>bloquearle o denunciarle</b>.</span></li>
+      </ul>
+      <label className="pt-consent"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>Tengo 18 años o más y acepto salir en la lista con mi nombre y mi foto.</span></label>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button type="button" className="btn acc" disabled={!adult || busy} onClick={async () => { setBusy(true); await onOk(); setBusy(false); }}>{busy ? 'Guardando…' : 'Aceptar y apuntarme'}</button>
+        <button type="button" className="btn ghost" onClick={onAnon}>Ir en incógnito</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Tocar a alguien de la lista: ver sus estados, bloquearle o denunciarle. */
+function PersonSheet({ p, venue, onStory, onClose }: { p: Person; venue: string; onStory: () => void; onClose: () => void }) {
+  const [mode, setMode] = useState<'menu' | 'report' | 'done'>('menu');
+  const [why, setWhy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, start] = useTransition();
+  return (
+    <Sheet title={p.name} onClose={onClose}>
+      <div className="ps-who">
+        <Avatar name={p.name} photoUrl={p.photo} size="lg" />
+        <small>Va a {venue}</small>
+      </div>
+      {mode === 'done' ? (
+        <p className="notice" role="status">{msg}</p>
+      ) : mode === 'report' ? (
+        <div className="stack" style={{ gap: 10 }}>
+          <textarea className="in" rows={3} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Cuéntanos qué ha pasado (opcional)" />
+          <button type="button" className="btn acc" disabled={busy || !p.id} onClick={() => start(async () => {
+            const r = await reportPerson(p.id!, why, `salir:${venue}`);
+            setMsg(r.ok ? 'Denuncia enviada. La revisaremos. Si te sientes en peligro, llama al 112.' : r.error);
+            setMode('done');
+          })}>Enviar denuncia</button>
+        </div>
+      ) : (
+        <div className="stack" style={{ gap: 8 }}>
+          {p.st && <button type="button" className="btn acc" onClick={onStory}><Icon name="camera" />Ver sus estados</button>}
+          <button type="button" className="btn sec" disabled={busy || !p.id} onClick={() => start(async () => {
+            const r = await blockPerson(p.id!, p.name);
+            setMsg(r.ok ? `Has bloqueado a ${p.name}. Ya no os veréis en Salir ni en los estados.` : r.error);
+            setMode('done');
+          })}><Icon name="ban" />Bloquear</button>
+          <button type="button" className="btn ghost bad" onClick={() => setMode('report')}>Denunciar</button>
+        </div>
+      )}
     </Sheet>
   );
 }

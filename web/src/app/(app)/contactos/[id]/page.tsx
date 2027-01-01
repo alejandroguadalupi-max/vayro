@@ -63,7 +63,18 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       <Link className="btn ghost sm" href="/contactos" style={{ paddingLeft: 0 }}><Icon name="back" />Personas</Link>
 
       <div className="chead">
-        <Avatar name={c.name} photoUrl={c.card?.photoUrl ?? null} size="lg" />
+        <div className="pair">
+          <Avatar name={c.name} photoUrl={c.card?.photoUrl ?? null} size="lg" />
+          {other && (photo && photoUrl ? (
+            <a className="pair-b" href={photoUrl} target="_blank" rel="noopener noreferrer" title="Vuestra foto juntos">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photoUrl} alt="Vuestra foto juntos" />
+              {!photo.photo_ok && <i className="pair-wait" title="Esperando a que la acepte">…</i>}
+            </a>
+          ) : (
+            <a className="pair-b none" href="#foto" title="Sacaos una foto juntos" aria-label="Sacaos una foto juntos"><Icon name="camera" size={18} /></a>
+          ))}
+        </div>
         <div style={{ flex: 1 }}>
           <ContactName id={c.id} initial={c.name} ask={nuevo === '1'} />
           <p className="small mute">Os guardasteis el {since}</p>
@@ -91,32 +102,9 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       ))}
 
       {other && (
-        <section className="cphotos">
-          <h2>Vuestra foto</h2>
-          <div className="duo">
-            <figure className="duo-a">
-              {c.card?.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.card.photoUrl} alt={`Foto de perfil de ${first}`} />
-              ) : (
-                <span className="duo-ini"><Avatar name={c.name} size="lg" /></span>
-              )}
-              <figcaption>{first}</figcaption>
-            </figure>
-            <span className="duo-plus" aria-hidden>+</span>
-            <figure className={`duo-b${photo ? '' : ' empty'}`}>
-              {photo && photoUrl ? (
-                <a href={photoUrl} target="_blank" rel="noopener noreferrer">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photoUrl} alt="Vuestra foto juntos" />
-                  {!photo.photo_ok && <span className="duo-wait">Esperando a que la acepte</span>}
-                </a>
-              ) : (
-                <span className="duo-empty"><Icon name="camera" /><small>Aún no tenéis foto juntos</small></span>
-              )}
-              <figcaption>Juntos</figcaption>
-            </figure>
-          </div>
+        <section className="cphotos" id="foto">
+          <h2>Foto juntos</h2>
+          <p className="small mute">{photo ? 'Sale al lado de su foto de perfil. Si os hacéis otra, se cambia; todas se guardan en Recuerdos.' : `Sacaos una y saldrá al lado de la foto de ${first}, como un segundo círculo.`}</p>
           {waiting > 0 && <Link className="small" href="/recuerdos">{first} quiere compartir {waiting === 1 ? 'una foto' : `${waiting} fotos`} contigo: acéptala en Recuerdos</Link>}
           <PhotoTogether partner={{ id: other, name: c.name, connected }} cta={photo ? 'Cambiar por otra foto' : 'Sacaos una foto juntos'} />
           {total > 1 && <Link className="small cphotos-all" href={`/recuerdos?con=${c.id}`}>Ver las {total} fotos con {first} en Recuerdos</Link>}

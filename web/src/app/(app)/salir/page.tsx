@@ -1,15 +1,17 @@
 import type { Metadata } from 'next';
 import { requireProfile } from '@/lib/dal';
 import { localDate } from '@/lib/contacts';
-import { GC_CENTER, GC_SEED, zoneOf } from '@/lib/gc';
+import { GC_SEED, LPA_CENTER, LPA_KM, zoneOf } from '@/lib/gc';
 import { addDays, defaultNight } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
+import type { FeedItem } from '@/components/Stories';
 import type { Vis } from './actions';
-import { Salir, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
+import { Salir, type Crush, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
 
 export const metadata: Metadata = { title: 'Salir' };
 
 type PlanRow = { night: string; visibility: Vis; venue: { id: string; name: string; lat: number; lng: number } | null };
+type VenueRow = { id: string; name: string; lat: number; lng: number; kind: string; zone: string; featured: boolean; promo: string; tickets_url?: string; tags?: { addr?: string } | null };
 
 export default async function SalirPage({ searchParams }: { searchParams: Promise<{ d?: string; n?: string }> }) {
   const me = await requireProfile('/salir');
@@ -19,19 +21,26 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
   const night = sp.n && /^\d{4}-\d{2}-\d{2}$/.test(sp.n) && sp.n >= today && sp.n <= until ? sp.n : defaultNight(today);
   const supabase = await createClient();
 
-  const [venues, week, mine, friends, leagues, tonight] = await Promise.all([
-    supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo').limit(2000),
+  const [venues, week, mine, friends, leagues, tonight, feed, crush] = await Promise.all([
+    supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo,tickets_url,tags').limit(2000)
+      .then((r) => (r.error ? supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo').limit(2000) : r)),
     supabase.rpc('island_nights', { p_from: today, p_to: until }),
     supabase.from('plans').select('night,visibility,venue:venues(id,name,lat,lng)').gte('night', today).lte('night', until),
     supabase.rpc('friends_week', { p_from: today, p_to: until }),
     supabase.from('league_members').select('league_id', { count: 'exact', head: true }).eq('profile_id', me.id),
-    supabase.rpc('night_venues', { p_night: night, p_lat: GC_CENTER.lat, p_lng: GC_CENTER.lng, p_km: 60 }),
+    supabase.rpc('night_venues', { p_night: night, p_lat: LPA_CENTER.lat, p_lng: LPA_CENTER.lng, p_km: LPA_KM }),
+    supabase.rpc('status_feed'),
+    supabase.rpc('night_crush', { p_night: night }),
   ]);
 
-  // Sin la migración nueva: las discotecas de partida, para que al menos se vea el mapa.
-  const spots: Spot[] = venues.error || !venues.data?.length
-    ? GC_SEED.map((v) => ({ ...v, zone: zoneOf(v.lat, v.lng), featured: false, promo: '' }))
-    : (venues.data as (Spot & { kind: string })[]).filter((v) => v.kind === 'disco' || v.kind === 'fiesta').map((v) => ({ ...v, zone: v.zone || zoneOf(v.lat, v.lng) }));
+  // De momento, solo Las Palmas de Gran Canaria.
+  const all: VenueRow[] = venues.error || !venues.data?.length
+    ? GC_SEED.map((v) => ({ ...v, kind: 'disco', zone: zoneOf(v.lat, v.lng), featured: false, promo: '' }))
+    : (venues.data as VenueRow[]);
+  const spots: Spot[] = all
+    .filter((v) => (v.kind === 'disco' || v.kind === 'fiesta') && (v.zone || zoneOf(v.lat, v.lng)) === 'lpa')
+    .map((v) => ({ id: v.id, name: v.name, lat: v.lat, lng: v.lng, zone: 'lpa', featured: !!v.featured, promo: v.promo ?? '', tickets_url: v.tickets_url ?? '', addr: v.tags?.addr ?? '' }));
+  const inLpa = new Set(spots.map((s) => s.id));
 
   const myPlans: MyPlan[] = ((mine.error ? [] : mine.data ?? []) as unknown as PlanRow[])
     .filter((p) => p.venue)
@@ -43,11 +52,14 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       start={night}
       focus={sp.d ?? null}
       spots={spots}
-      week={(week.error ? [] : week.data ?? []) as WeekRow[]}
+      week={((week.error ? [] : week.data ?? []) as WeekRow[]).filter((w) => inLpa.has(w.venue_id))}
       mine={myPlans}
       friends={(friends.error ? [] : friends.data ?? []) as Friend[]}
       hasLeague={(leagues.count ?? 0) > 0}
-      initialNight={{ night, rows: (tonight.error ? [] : tonight.data ?? []) as NightRow[] }}
+      initialNight={{ night, rows: ((tonight.error ? [] : tonight.data ?? []) as NightRow[]).filter((r) => inLpa.has(r.venue_id)), crush: (crush.error ? [] : crush.data ?? []) as Crush[] }}
+      feed={(feed.error ? [] : feed.data ?? []) as FeedItem[]}
+      me={{ id: me.id, name: (me.display_name || me.handle).split(' ')[0], photo: me.photo_url }}
+      consented={!!(me as { salir_consent_at?: string | null }).salir_consent_at}
       ready={!mine.error && !week.error}
     />
   );

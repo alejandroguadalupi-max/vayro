@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@/components/Icon';
 import { MeetCalendar, type Met } from '@/components/MeetCalendar';
+import { StoryRow, type FeedItem } from '@/components/Stories';
 import { getHasPassword, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { localDate } from '@/lib/contacts';
@@ -17,18 +18,24 @@ export default async function PanelPage() {
   const first = me.display_name ? me.display_name.split(' ')[0] : '';
   const today = localDate(me.timezone);
   const supabase = await createClient();
-  const [needsPassword, { data }, tonight, myPlan] = await Promise.all([
+  const [needsPassword, { data }, tonight, myPlan, lpa, feed] = await Promise.all([
     getHasPassword().then((x) => !x),
     // Solo lo que pinta el calendario (sin la tarjeta entera): el último año.
     supabase.from('contacts').select('id,name,met_on,photo:card->>photoUrl').gte('met_on', localDate(me.timezone, -366)).order('met_on', { ascending: false }).limit(800),
     supabase.rpc('island_nights', { p_from: today, p_to: today }),
-    supabase.from('plans').select('venue:venues(name)').eq('night', today).maybeSingle(),
+    supabase.from('plans').select('venue:venues(id,name)').eq('night', today).maybeSingle(),
+    supabase.from('venues').select('id,name').eq('zone', 'lpa').in('kind', ['disco', 'fiesta']).order('name').limit(300),
+    supabase.rpc('status_feed'),
   ]);
-  const rows = (tonight.error ? [] : tonight.data ?? []) as WeekRow[];
+  // Solo Las Palmas: lo de fuera no cuenta.
+  const lpaVenues = (lpa.error ? [] : lpa.data ?? []) as { id: string; name: string }[];
+  const lpaName = new Map(lpaVenues.map((v) => [v.id, v.name]));
+  const rows = ((tonight.error ? [] : tonight.data ?? []) as WeekRow[]).filter((r) => lpaName.has(r.venue_id));
   const going = rows.reduce((a, r) => a + r.people, 0);
   const topId = [...rows].sort((a, b) => b.people - a.people)[0]?.venue_id;
-  const { data: topV } = topId ? await supabase.from('venues').select('name').eq('id', topId).maybeSingle() : { data: null };
-  const myVenue = ((myPlan.data as { venue?: { name: string } | null } | null)?.venue?.name) ?? null;
+  const topName = topId ? lpaName.get(topId) : undefined;
+  const mine = (myPlan.data as { venue?: { id: string; name: string } | null } | null)?.venue ?? null;
+  const myVenue = mine?.name ?? null;
   const people: Met[] = ((data ?? []) as Row[]).map((r) => ({ id: r.id, name: r.name, photo: r.photo ?? null, day: r.met_on }));
 
   return (
@@ -54,12 +61,19 @@ export default async function PanelPage() {
           <b>{myVenue ? `Hoy vas a ${myVenue}` : '¿Dónde salís esta noche?'}</b>
           <small>
             {going > 0
-              ? `${going} ${going === 1 ? 'persona sale' : 'personas salen'} ${nightPhrase(today, today)} en Gran Canaria${topV?.name ? ` · lo más top: ${topV.name}` : ''}`
+              ? `${going} ${going === 1 ? 'persona sale' : 'personas salen'} ${nightPhrase(today, today)} en Las Palmas${topName ? ` · lo más top: ${topName}` : ''}`
               : 'Mira el mapa de discotecas y apúntate a la tuya'}
           </small>
         </span>
         <Icon name="chev" />
       </Link>
+
+      <StoryRow
+        feed={(feed.error ? [] : feed.data ?? []) as FeedItem[]}
+        me={{ id: me.id, name: (me.display_name || me.handle).split(' ')[0], photo: me.photo_url }}
+        venues={lpaVenues}
+        defaultVenue={mine?.id ?? null}
+      />
 
       <MeetCalendar people={people} today={today} />
     </div>

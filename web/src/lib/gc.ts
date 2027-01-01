@@ -8,7 +8,7 @@ export const GC_BOUNDS: [[number, number], [number, number]] = [[27.70, -15.88],
 export type ZoneId = 'todo' | 'lpa' | 'sur' | 'mogan' | 'norte' | 'este';
 export const ZONES: { id: ZoneId; label: string; center: [number, number]; zoom: number }[] = [
   { id: 'todo', label: 'Toda la isla', center: [27.955, -15.59], zoom: 10 },
-  { id: 'lpa', label: 'Las Palmas', center: [28.125, -15.435], zoom: 13 },
+  { id: 'lpa', label: 'Las Palmas', center: [28.128, -15.435], zoom: 13 },
   { id: 'sur', label: 'Playa del Inglés', center: [27.758, -15.58], zoom: 14 },
   { id: 'mogan', label: 'Puerto Rico · Mogán', center: [27.79, -15.71], zoom: 13 },
   { id: 'norte', label: 'Norte', center: [28.12, -15.6], zoom: 11 },
@@ -35,3 +35,7 @@ export const GC_SEED: Venue[] = seed as Venue[];
 
 /** "Cómo llegar" en Google Maps (abre la app del móvil si la tiene). */
 export const directions = (v: { lat: number; lng: number }) => `https://www.google.com/maps/dir/?api=1&destination=${v.lat},${v.lng}`;
+
+/** Vayro empieza solo en Las Palmas de Gran Canaria (centro y radio para "quién va"). */
+export const LPA_CENTER = { lat: 28.115, lng: -15.44 };
+export const LPA_KM = 15;
