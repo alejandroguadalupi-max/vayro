@@ -2,7 +2,6 @@ import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const MAX = 4 * 1024 * 1024;
-export type Bucket = 'memories' | 'chat' | 'statuses';
 
 /** Comprueba por los primeros bytes que es de verdad una imagen (no basta con el tipo que dice el navegador). */
 function sniff(b: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {
@@ -13,7 +12,7 @@ function sniff(b: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null 
 }
 
 /** Sube una foto a un bucket privado. Devuelve la ruta, o un error legible. */
-export async function uploadPhoto(bucket: Bucket, folder: string, file: unknown): Promise<{ path?: string; error?: string }> {
+export async function uploadPhoto(bucket: 'memories' | 'chat', folder: string, file: unknown): Promise<{ path?: string; error?: string }> {
   if (!(file instanceof File) || file.size === 0) return {};
   if (file.size > MAX) return { error: 'La foto pesa demasiado (máximo 4 MB).' };
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -26,7 +25,7 @@ export async function uploadPhoto(bucket: Bucket, folder: string, file: unknown)
 }
 
 /** URLs temporales (1 h) para fotos que el usuario ya tiene permiso para ver. */
-export async function signedUrls(bucket: Bucket, paths: string[]): Promise<Map<string, string>> {
+export async function signedUrls(bucket: 'memories' | 'chat', paths: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!paths.length) return out;
   const { data } = await createAdminClient().storage.from(bucket).createSignedUrls(paths, 3600);
@@ -34,6 +33,6 @@ export async function signedUrls(bucket: Bucket, paths: string[]): Promise<Map<s
   return out;
 }
 
-export async function removePhotos(bucket: Bucket, paths: string[]) {
+export async function removePhotos(bucket: 'memories' | 'chat', paths: string[]) {
   if (paths.length) await createAdminClient().storage.from(bucket).remove(paths).catch(() => undefined);
 }

@@ -156,7 +156,7 @@ export async function toggleInterest(prev: InterestResult, fd: FormData): Promis
 
 export type LikeState = { liked: boolean; mutual: boolean; error?: string };
 
-/** ❤️ a una persona que tienes guardada. Si ella también te lo ha dado, os gustáis (solo es el aviso de match; el chat no cambia). */
+/** ❤️ a una persona que tienes guardada. Si ella también te lo ha dado, os gustáis (y vuestro chat se queda). */
 export async function setLike(other: string, on: boolean): Promise<LikeState> {
   await requireProfile();
   if (!/^[0-9a-f-]{36}$/i.test(other)) return { liked: !on, mutual: false, error: 'No se pudo guardar.' };

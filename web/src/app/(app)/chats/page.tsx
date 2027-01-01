@@ -46,9 +46,9 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const [{ data: chatData, error: ce }, { data: conn }, likes] = await Promise.all([supabase.rpc('my_chats'), supabase.rpc('my_connections'), myLikes(supabase)]);
   const now = new Date().getTime();
-  // Os gustáis (💘): solo es un aviso; el chat caduca igual.
-  const kept = (r: Row) => !!likes.get(r.other_id)?.mutual;
-  const isOpen = (r: Row) => (!!r.expires_at && new Date(r.expires_at).getTime() > now);
+  // Os gustáis: el chat no caduca.
+  const kept = (r: Row) => !!likes.get(r.other_id)?.mutual && !r.expires_at;
+  const isOpen = (r: Row) => kept(r) || (!!r.expires_at && new Date(r.expires_at).getTime() > now);
   const chats = ((chatData ?? []) as Row[]).filter((r) => r.last_at || isOpen(r));
   const withChat = new Set(chats.map((r) => r.other_id));
   const ids = ((conn ?? []) as { profile_id: string }[]).map((r) => r.profile_id).filter((id) => !withChat.has(id));
@@ -62,7 +62,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       <div className="ph" style={{ marginBottom: 8 }}>
         <div>
           <h1>Chats</h1>
-          <p>Al abrir un chat giráis la <b>ruleta</b>: os da <b>de 2 a 5 horas</b> para hablar esa noche. Después se borra todo.</p>
+          <p>Cada chat dura <b>3 horas</b> desde el primer mensaje y luego se borra todo. Si os dais ❤️ los dos, el chat se queda para siempre 💘.</p>
         </div>
       </div>
       {error && <p className="notice bad" style={{ marginBottom: 14 }}>{error}</p>}
@@ -95,8 +95,8 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
               <h3>Sin conversaciones</h3>
               <p>
                 {fresh.length
-                  ? 'Toca a alguien de arriba, girad la ruleta y a ver cuánto tiempo os toca.'
-                  : 'Cuando intercambies tarjetas con alguien que tenga Vayro, podréis escribiros aquí esa noche (de 2 a 5 horas, lo decide la ruleta).'}
+                  ? 'Toca a alguien de arriba para empezar. Las 3 horas empiezan a contar con el primer mensaje.'
+                  : 'Cuando intercambies tarjetas con alguien que tenga Vayro, podréis escribiros aquí durante 3 horas.'}
               </p>
             </div>
           ) : (
@@ -110,7 +110,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                     ? 'Chat cerrado · se borró al terminar la noche'
                     : r.last_at
                       ? <>{r.last_mine ? 'Tú: ' : ''}{r.last_photo && !r.last_body ? 'Foto' : r.last_body}{unread && r.unread > 1 ? ` · ${r.unread} nuevos` : ''}</>
-                      : 'Gira la ruleta y escribe';
+                      : 'Escribe el primer mensaje';
                 return (
                   <Link key={r.chat_id} href={`/chats/${r.chat_id}`} className={`igrow ${unread ? 'unread' : ''} ${open ? '' : 'off'}`}>
                     <span className={`ring ${unread ? 'on' : ''}`}><Avatar name={r.other_name} photoUrl={r.other_photo} size="md" /></span>

@@ -98,7 +98,7 @@ function Exchange({ p, viewer }: { p: Props; viewer: Extract<Viewer, { kind: 'me
         {s.contactId && (
           <div className="xdone-go">
             <Link className="btn acc wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Ir a su ficha'}<Icon name="chev" /></Link>
-            {!s.already && <p className="small mute" style={{ textAlign: 'center' }}>Cuando acepte, podréis abrir vuestro chat: la ruleta decide si dura de 2 a 5 horas.</p>}
+            {!s.already && <p className="small mute" style={{ textAlign: 'center' }}>Cuando acepte, tendréis un chat de 3 horas. Si os dais ❤️ los dos, se queda.</p>}
           </div>
         )}
       </div>

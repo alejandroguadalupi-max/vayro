@@ -6,7 +6,6 @@ import { Submit } from '@/components/Submit';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { myLikes } from '@/lib/likes';
-import { signedUrls } from '@/lib/uploads';
 import { dayDiff, localDate, normText, relativeDay, type ContactRow } from '@/lib/contacts';
 import { acceptRequest, blockRequest, ignoreRequest } from '../actions';
 
@@ -21,21 +20,12 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const q = sp.q ?? '';
   const supabase = await createClient();
-  const [{ data, error }, reqs, likes, mems] = await Promise.all([
+  const [{ data, error }, reqs, likes] = await Promise.all([
     // Solo lo que pinta la lista: sin la tarjeta entera de cada persona (pesa mucho con cientos).
     supabase.from('contacts').select('id,name,met_on,note,linked_profile_id,photo:card->>photoUrl').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000),
     supabase.from('exchange_requests').select('id,kind,view,name,instagram,phone,message,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(30),
     myLikes(supabase),
-    // La última foto juntos con cada persona: sale como segundo círculo al lado de su foto.
-    supabase.from('memories').select('created_by,partner_id,photo_path,photo_ok').not('photo_path', 'is', null).order('created_at', { ascending: false }).limit(600),
   ]);
-  const duoPath = new Map<string, string>();
-  for (const m of (mems.data ?? []) as { created_by: string; partner_id: string; photo_path: string; photo_ok: boolean }[]) {
-    const other = m.created_by === me.id ? m.partner_id : m.created_by;
-    if (!duoPath.has(other) && (m.created_by === me.id || m.photo_ok)) duoPath.set(other, m.photo_path);
-  }
-  const duoUrls = await signedUrls('memories', [...duoPath.values()].slice(0, 150));
-  const duo = (c: Li) => (c.linked_profile_id && duoPath.has(c.linked_profile_id) ? duoUrls.get(duoPath.get(c.linked_profile_id)!) ?? null : null);
   const heart = (c: Li) => {
     const l = c.linked_profile_id ? likes.get(c.linked_profile_id) : undefined;
     return l ? (l.mutual ? ' 💘' : ' ❤️') : '';
@@ -121,15 +111,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                   {g.map((c) => {
                     return (
                       <Link className="li" key={c.id} href={`/contactos/${c.id}`} style={{ textDecoration: 'none' }}>
-                        {duo(c) ? (
-                          <span className="pair sm">
-                            <Avatar name={c.name} photoUrl={c.photo ?? null} />
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <span className="pair-b"><img src={duo(c)!} alt="" /></span>
-                          </span>
-                        ) : (
-                          <Avatar name={c.name} photoUrl={c.photo ?? null} />
-                        )}
+                        <Avatar name={c.name} photoUrl={c.photo ?? null} />
                         <span className="t"><b>{c.name}{heart(c)}</b><span>{relativeDay(c.met_on, today)}</span></span>
                         <Icon name="chev" />
                       </Link>

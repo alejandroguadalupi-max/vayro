@@ -3,8 +3,6 @@ import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Submit } from '@/components/Submit';
 import { PauseToggle } from '@/components/PauseToggle';
-import { SalirSettings } from '@/components/ModeChooser';
-import { meets } from '@/lib/profile';
 import { Icon } from '@/components/Icon';
 import { getHasPassword, getUserEmail, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
@@ -60,10 +58,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div id="pausa">
             <PauseToggle paused={me.paused} />
             <p className="small mute" style={{ marginTop: 8 }}>La pausa afecta a todo a la vez: tu QR y tu enlace.</p>
-          </div>
-          <div className="card" id="salir">
-            <h3>Cómo usas Vayro</h3>
-            <div style={{ marginTop: 12 }}><SalirSettings meet={meets(me)} pub={me.salir_public !== false} /></div>
           </div>
           <div className="card" id="privacidad">
             <h3>Privacidad</h3>

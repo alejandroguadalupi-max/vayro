@@ -7,7 +7,7 @@ import { Avatar } from './Avatar';
 
 /**
  * ❤️ privado: la otra persona no sabe que le has dado ❤️… hasta que te lo da ella también.
- * Entonces "os gustáis" y lo celebramos. No tiene nada que ver con el chat: es para saber si hay match.
+ * Entonces "os gustáis", lo celebramos y vuestro chat deja de borrarse.
  */
 export function LikeButton({
   otherId, name, photo = null, initial, variant = 'big', onChange,
@@ -73,9 +73,9 @@ export function LikeButton({
         <b>{s.mutual ? `Tú y ${first} os gustáis 💘` : s.liked ? `Le has dado ❤️ a ${first}` : `¿Te gusta ${first}?`}</b>
         <small>
           {s.mutual
-            ? 'Ya sabéis que hay match. ¿A qué esperáis para hablar?'
+            ? 'Vuestro chat ya no se borra. Aprovechad.'
             : s.liked
-              ? `${first} no lo sabe. Si también te da ❤️, os avisamos a los dos.`
+              ? `${first} no lo sabe. Si también te da ❤️, os avisamos a los dos y el chat se queda.`
               : `Es secreto: solo se entera si también te da ❤️.`}
         </small>
         {s.error && <small className="formerr" role="alert">{s.error}</small>}
@@ -112,7 +112,7 @@ export function MatchBurst({ name, photo, onClose }: { name: string; photo: stri
       <span className="burst-card">
         <Avatar name={name} photoUrl={photo} size="lg" />
         <b>Os gustáis</b>
-        <span>Tú y {name.split(' ')[0]} os habéis dado ❤️. Hay match.</span>
+        <span>Tú y {name.split(' ')[0]} os habéis dado ❤️. Vuestro chat ya no se borra.</span>
       </span>
     </button>,
     document.body,

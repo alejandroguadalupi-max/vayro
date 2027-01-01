@@ -92,10 +92,6 @@ export type ProfileRow = {
   /** Estilo de la tarjeta (tema, fondo, letra, pegatina). Puede faltar si la base de datos aún no lo tiene. */
   card_style?: unknown;
   pass_style?: unknown;
-  /** Usa la parte de conocer gente (tarjeta, personas, chats, ❤️). null = aún no lo ha elegido. */
-  meet?: boolean | null;
-  /** En Salir: pública (se ven sus estados) o privada (solo nombre y foto). */
-  salir_public?: boolean;
   created_at?: string;
   updated_at?: string;
 };
@@ -302,6 +298,3 @@ export function contactSnapshot(pub: PublicProfile) {
     seeks: pub.opps?.seeks ?? [],
   };
 }
-
-/** ¿Usa la parte de conocer gente? Si aún no lo ha elegido, sí (no se le quita nada). */
-export const meets = (p: Pick<ProfileRow, 'meet'>): boolean => p.meet !== false;

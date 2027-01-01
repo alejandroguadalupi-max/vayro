@@ -38,6 +38,6 @@ export async function connectBack(me: ProfileRow, otherId: string, view: View): 
   // 23505: ya me tenía guardado. El aviso sale igual: el intercambio se ha cerrado.
   if (error && error.code !== '23505') return;
   const name = (me.display_name || me.handle).split(' ')[0];
-  await notify({ profileId: other.id, kind: 'accepted', title: `Ya estás conectado con ${name}`, body: 'Abrid el chat y girad la ruleta: de 2 a 5 horas para hablar esta noche.', href: '/contactos' });
+  await notify({ profileId: other.id, kind: 'accepted', title: `Ya estás conectado con ${name}`, body: 'Tenéis un chat de 3 horas. Si os gustáis, daos ❤️ y se queda.', href: '/contactos' });
 
 }

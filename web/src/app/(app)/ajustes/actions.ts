@@ -111,23 +111,3 @@ export async function setPassword(_p: State, fd: FormData): Promise<State> {
   revalidatePath('/', 'layout');
   return { ok: 'Contraseña guardada. A partir de ahora entras con tu email y esta contraseña.' };
 }
-
-/** Cómo usa Vayro: solo para salir, o también para conocer gente (tarjeta, personas, chats, ❤️). */
-export async function setMeet(on: boolean): Promise<State> {
-  const me = await requireProfile();
-  const supabase = await createClient();
-  const { error } = await supabase.from('profiles').update({ meet: !!on }).eq('id', me.id);
-  if (error) return { error: error.code === '42703' || error.code === 'PGRST204' ? 'Falta un paso en la base de datos.' : 'No se pudo guardar.' };
-  revalidatePath('/', 'layout');
-  return { ok: on ? 'Modo conocer gente activado.' : 'Ahora usas Vayro solo para salir.' };
-}
-
-/** Cuenta en Salir: pública (se ven tus estados) o privada (solo tu nombre y foto). */
-export async function setSalirPublic(on: boolean): Promise<State> {
-  const me = await requireProfile();
-  const supabase = await createClient();
-  const { error } = await supabase.from('profiles').update({ salir_public: !!on }).eq('id', me.id);
-  if (error) return { error: error.code === '42703' || error.code === 'PGRST204' ? 'Falta un paso en la base de datos.' : 'No se pudo guardar.' };
-  revalidatePath('/', 'layout');
-  return { ok: on ? 'Cuenta pública: todos ven tus estados.' : 'Cuenta privada: solo tu gente ve tus estados.' };
-}

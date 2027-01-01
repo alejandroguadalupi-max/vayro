@@ -25,7 +25,7 @@ function left(expires: string | null, now: number) {
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const GAP = 20 * 60_000; // hora entre mensajes separados por más de 20 min
 const GROUP = 2 * 60_000; // burbujas agrupadas si llegan seguidas
-const DEFAULT_MS = 3 * 3600_000; // si no sabemos cuánto tocó en la ruleta
+const CHAT_MS = 3 * 3600_000; // el chat dura 3 horas desde el primer mensaje
 const SEND_ERR: Record<string, string> = { closed: 'Se acabó el tiempo: este chat ya está cerrado.', rate_limited: 'Vas muy rápido. Espera unos segundos.', not_connected: 'Ya no estáis conectados.' };
 
 type Row = { id: string; sender_id: string; body: string; photo_path: string | null; created_at: string };
@@ -39,8 +39,7 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
   const [s, setS] = useState(initial);
   const [burst, setBurst] = useState(false);
   const [howto, setHowto] = useState(false);
-  const [spun, setSpun] = useState<number | null>(null); // minutos que ha dado la ruleta ahora mismo
-  const [noWheel, setNoWheel] = useState(false); // base de datos sin la ruleta: el primer mensaje abre el chat
+  const wasKept = useRef(!!initial.kept);
   const [mine, setMine] = useState<Pending[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [text, setText] = useState('');
@@ -83,15 +82,16 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
       const c = db();
       const [msgs, chat, peer] = await Promise.all([
         c.from('chat_messages').select(SELECT).eq('chat_id', chatId).order('created_at').limit(500),
-        c.from('chats').select('opened_at,expires_at').eq('id', chatId).maybeSingle(),
+        c.from('chats').select('opened_at,expires_at,kept').eq('id', chatId).maybeSingle(),
         c.rpc('chat_peer', { p_chat: chatId }),
       ]);
       if (msgs.error || chat.error || !chat.data) throw new Error('fallback');
+      const kept = !!(chat.data as { kept?: boolean }).kept;
       const p = (peer.data as { other_read_at: string | null; other_typing: boolean }[] | null)?.[0] ?? null;
       const messages = await toMsgs((msgs.data ?? []) as Row[]);
       const exp = chat.data.expires_at as string | null;
       const closed = !!exp && new Date(exp).getTime() <= Date.now();
-      setS({ messages, opened_at: chat.data.opened_at as string | null, expires_at: exp, closed, kept: false, seen_at: p?.other_read_at ?? null, typing: !closed && !!p?.other_typing });
+      setS({ messages, opened_at: chat.data.opened_at as string | null, expires_at: exp, closed, kept, seen_at: p?.other_read_at ?? null, typing: !closed && !!p?.other_typing });
     } catch {
       const n = await chatSnapshot(chatId).catch(() => null);
       if (n) setS(n);
@@ -105,24 +105,21 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
   // La primera vez que entras a un chat te explicamos que es temporal.
   useEffect(() => {
     try {
-      if (!localStorage.getItem('vy-chat-howto2') && initial.opened_at) {
-        localStorage.setItem('vy-chat-howto2', '1');
+      if (!localStorage.getItem('vy-chat-howto') && !initial.kept) {
+        localStorage.setItem('vy-chat-howto', '1');
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setHowto(true);
       }
     } catch {}
-  }, [initial.opened_at]);
+  }, [initial.kept]);
 
-  /** Girar la ruleta: la base de datos decide (2 a 5 h) y vale para los dos. */
-  const spin = async (): Promise<number | null> => {
-    const { data, error } = await db().rpc('chat_spin', { p_chat: chatId });
-    if (error) {
-      if (/PGRST202|chat_spin|function/i.test(error.code + error.message)) setNoWheel(true);
-      else setErr(Object.entries(SEND_ERR).find(([k]) => error.message.includes(k))?.[1] ?? 'No se pudo girar. Inténtalo de nuevo.');
-      return null;
+  // Si la otra persona acaba de darte ❤️ y ya se lo habías dado tú: ¡os gustáis!
+  useEffect(() => {
+    if (s.kept && !wasKept.current) {
+      wasKept.current = true;
+      setBurst(true);
     }
-    return Number(data) || null;
-  };
+  }, [s.kept]);
 
   /** Solo «Visto» y «escribiendo»: una consulta mínima. */
   const peek = async () => {
@@ -265,9 +262,7 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
   const timer = left(s.expires_at, now);
   const remaining = s.expires_at ? Math.max(0, new Date(s.expires_at).getTime() - now) : 0;
   const urgent = !!s.expires_at && remaining < 30 * 60_000;
-  const total = s.expires_at && s.opened_at ? new Date(s.expires_at).getTime() - new Date(s.opened_at).getTime() : DEFAULT_MS;
-  const pct = s.expires_at ? Math.min(1, remaining / Math.max(total, 1)) : 1;
-  const needSpin = !s.opened_at && !closed && !noWheel;
+  const pct = s.expires_at ? Math.min(1, remaining / CHAT_MS) : 1;
 
   return (
     <div className="ig">
@@ -276,9 +271,9 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
         <Link className="ig-who" href={contactId ? `/contactos/${contactId}` : '/chats'}>
           <Avatar name={name} photoUrl={photo} />
           <span>
-            <b>{name}{like.mutual && ' 💘'}</b>
+            <b>{name}{s.kept && ' 💘'}</b>
             <small className={s.typing ? 'typing' : ''}>
-              {s.typing ? 'Escribiendo…' : closed ? 'Chat cerrado' : timer ? `Se borra en ${timer}` : 'Gira la ruleta para empezar'}
+              {s.typing ? 'Escribiendo…' : s.kept ? 'Os gustáis · el chat se queda' : closed ? 'Chat cerrado' : timer ? `Se borra en ${timer}` : 'Chat de 3 horas'}
             </small>
           </span>
         </Link>
@@ -290,19 +285,27 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
           otherId={otherId}
           name={name}
           photo={photo}
-          initial={{ liked: like.liked, mutual: like.mutual }}
+          initial={{ liked: like.liked || !!s.kept, mutual: like.mutual || !!s.kept }}
           onChange={(r) => {
-            if (r.mutual && !like.mutual) setBurst(true);
+            if (r.mutual) {
+              wasKept.current = true;
+              setS((cur) => ({ ...cur, kept: true, expires_at: null, closed: false }));
+            }
           }}
         />
       </header>
-      {!closed && !needSpin && (
+      {s.kept ? (
+        <div className="ig-expire kept" role="note">
+          <span className="ig-ring kept" aria-hidden>💘</span>
+          <span><b>Os gustáis.</b> Este chat ya no se borra: es vuestro.</span>
+        </div>
+      ) : !closed && (
         <div className={`ig-expire ${urgent ? 'urgent' : ''}`} role="note">
           <span className="ig-ring" style={{ ['--p' as string]: pct }} aria-hidden><Icon name="clock" size={14} /></span>
           <span>
             {timer
-              ? <>{spun ? <>¡La ruleta os da <b>{dur(spun)}</b>! </> : null}Os quedan <b>{timer}</b>. Después se borra todo.</>
-              : <><b>Chat temporal:</b> dura lo que diga la ruleta (de 2 a 5 horas) y luego se borra.</>}
+              ? <>Os quedan <b>{timer}</b>. Después se borra todo, salvo que os deis ❤️ los dos.</>
+              : <><b>Chat temporal:</b> cuando alguien escriba, tenéis 3 horas. Si os dais ❤️ los dos, se queda.</>}
           </span>
           <button type="button" className="ig-how" onClick={() => setHowto(true)} aria-label="Cómo funciona">?</button>
         </div>
@@ -316,28 +319,17 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        {needSpin ? (
-          <Wheel
-            name={first}
-            photo={photo}
-            onSpin={spin}
-            onDone={(m) => {
-              setSpun(m);
-              refreshRef.current();
-              input.current?.focus();
-            }}
-          />
-        ) : (
-          <div className="ig-intro">
-            <Avatar name={name} photoUrl={photo} size="lg" />
-            <b>{name}</b>
-            <p>
-              {closed
+        <div className="ig-intro">
+          <Avatar name={name} photoUrl={photo} size="lg" />
+          <b>{name}</b>
+          <p>
+            {s.kept
+              ? `Tú y ${first} os gustáis. Este chat ya no caduca.`
+              : closed
                 ? 'Se acabó el tiempo: el chat se cerró y se borró, como estaba previsto. Seguís guardados en vuestra agenda.'
-                : `Tenéis ${dur(Math.round(total / 60_000))} esta noche para conoceros. Si estáis cerca, sacaos una foto juntos: esa no se borra nunca.`}
-            </p>
-          </div>
-        )}
+                : `Tenéis 3 horas desde el primer mensaje para conoceros. Si al final os gustáis, daos ❤️ los dos y el chat se queda. Si estáis cerca, sacaos una foto juntos: esa no se borra nunca.`}
+          </p>
+        </div>
 
         {all.map((m, i) => {
           const prev = all[i - 1];
@@ -376,9 +368,7 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
       </div>
 
       {err && <p className="ig-err" role="alert">{err}</p>}
-      {needSpin ? (
-        <div className="ig-closed spin"><Icon name="clock" size={16} /> Girad la ruleta para abrir el chat de esta noche.</div>
-      ) : closed ? (
+      {closed ? (
         <div className="ig-closed"><Icon name="clock" size={16} /> Se acabó el tiempo. Si os veis otra noche, podréis abrir otro chat.</div>
       ) : (
         <form
@@ -422,9 +412,9 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
       {howto && (
         <Sheet title="Así funciona el chat" onClose={() => setHowto(false)}>
           <ul className="howto">
-            <li><span>🎡</span><span><b>La ruleta decide cuánto dura</b>: de 2 a 5 horas esa noche. Después se borra todo, mensajes y fotos.</span></li>
-            <li><span>❤️</span><span><b>Dale ❤️ si te gusta.</b> Es secreto: {first} solo se entera si también te lo da. No cambia el chat: es para saber si hay match.</span></li>
-            <li><span>🌙</span><span><b>Otra noche, otro chat</b>: si os volvéis a ver, giráis otra vez.</span></li>
+            <li><span>⏳</span><span><b>Dura 3 horas</b> desde el primer mensaje. Después se borra todo: mensajes y fotos.</span></li>
+            <li><span>❤️</span><span><b>Dale ❤️ si te gusta.</b> Es secreto: {first} solo se entera si también te lo da.</span></li>
+            <li><span>💘</span><span><b>Si os gustáis los dos</b>, el chat se queda para siempre.</span></li>
             <li><span>📸</span><span><b>La foto juntos no se borra nunca</b>: se guarda en su ficha y en Recuerdos.</span></li>
           </ul>
           <button type="button" className="btn acc wide" onClick={() => setHowto(false)}>Entendido</button>
@@ -439,60 +429,6 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
           <img src={zoom} alt="" />
         </button>
       )}
-    </div>
-  );
-}
-
-/** "2 h", "3 h 30 min". */
-function dur(mins: number): string {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
-}
-
-const SLOTS = [120, 150, 180, 210, 240, 270, 300];
-const SEG = 360 / SLOTS.length;
-
-/** La ruleta del chat: la gira uno y le toca a los dos. */
-function Wheel({ name, photo, onSpin, onDone }: { name: string; photo: string | null; onSpin: () => Promise<number | null>; onDone: (mins: number) => void }) {
-  const [deg, setDeg] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [got, setGot] = useState<number | null>(null);
-  const go = async () => {
-    if (busy) return;
-    setBusy(true);
-    navigator.vibrate?.([10, 40, 10]);
-    // Empieza a girar ya, mientras llega el resultado.
-    setDeg(360 * 2);
-    const m = await onSpin();
-    if (!m) {
-      setBusy(false);
-      setDeg(0);
-      return;
-    }
-    const i = Math.max(0, SLOTS.indexOf(m));
-    setDeg(360 * 6 + (360 - (i * SEG + SEG / 2)));
-    window.setTimeout(() => {
-      setGot(m);
-      navigator.vibrate?.(30);
-      window.setTimeout(() => onDone(m), 1400);
-    }, 3300);
-  };
-  const bg = SLOTS.map((_, i) => `${i % 2 ? 'var(--wb)' : 'var(--wa)'} ${i * SEG}deg ${(i + 1) * SEG}deg`).join(',');
-  return (
-    <div className="wheel">
-      <Avatar name={name} photoUrl={photo} size="lg" />
-      <b className="wheel-h">{got ? `¡Tenéis ${dur(got)}!` : `Tú y ${name}: ¿cuánto os dura el chat?`}</b>
-      <p className="wheel-s">{got ? 'A escribir. Cuando se acabe el tiempo, se borra todo.' : 'Gira la ruleta. Puede tocar de 2 a 5 horas esta noche, y vale para los dos.'}</p>
-      <div className="wheel-box">
-        <span className="wheel-pin" aria-hidden />
-        <div className="wheel-d" style={{ transform: `rotate(${deg}deg)`, background: `conic-gradient(${bg})`, transition: busy ? 'transform 3.2s cubic-bezier(.17,.67,.2,1)' : 'none' }}>
-          {SLOTS.map((m, i) => (
-            <span key={m} style={{ transform: `rotate(${i * SEG + SEG / 2}deg)` }}><i>{dur(m).replace(' min', '').replace(' h ', 'h').replace(' h', 'h')}</i></span>
-          ))}
-        </div>
-        <button type="button" className="wheel-go" onClick={go} disabled={busy}>{busy ? '…' : 'Girar'}</button>
-      </div>
     </div>
   );
 }
