@@ -18,7 +18,7 @@ type VenueRow = { id: string; name: string; lat: number; lng: number; kind: stri
 export default async function SalirPage({ searchParams }: { searchParams: Promise<{ d?: string; n?: string }> }) {
   const me = await requireProfile('/salir');
   const sp = await searchParams;
-  const today = localDate(me.timezone);
+  const today = partyToday(me.timezone);
   // Solo jueves, viernes y sábado de esta semana.
   const thisWeek = partyNights(today);
   const from = thisWeek[0];
@@ -76,9 +76,6 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       week={((week.error ? [] : week.data ?? []) as WeekRow[]).filter((w) => inLpa.has(w.venue_id))}
       mine={myPlans}
       friends={(friends.error ? [] : friends.data ?? []) as Friend[]}
-      hasLeague={lgs.length > 0}
-      leagueName={lgs.length === 1 ? lgs[0].name : null}
-      crew={crew}
       likes={likes}
       known={[...new Set([...((cts.data ?? []) as { linked_profile_id: string }[]).map((c) => c.linked_profile_id), ...crew.map((c) => c.id), ...Object.keys(likes)])]}
       parties={(nights.error ? [] : nights.data ?? []) as Party[]}
@@ -89,4 +86,9 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       ready={!mine.error && !week.error}
     />
   );
+}
+
+/** La noche de fiesta sigue siendo «hoy» hasta las 8 de la mañana. */
+function partyToday(tz: string) {
+  return localDate(tz, 0, new Date(Date.now() - 8 * 3600_000));
 }

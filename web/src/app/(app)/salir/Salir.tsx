@@ -1,15 +1,15 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Avatar } from '@/components/Avatar';
+import { Confirm } from '@/components/Confirm';
 import { Icon } from '@/components/Icon';
 import { LikeButton, MatchMark } from '@/components/LikeButton';
 import { Sheet } from '@/components/Sheet';
 import { StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import { directions, LPA_CENTER, LPA_KM } from '@/lib/gc';
 import { norm, type Venue } from '@/lib/geo';
-import { nightChip, nightPhrase, partyLabel, partyNights } from '@/lib/plans';
+import { nightPhrase, partyLabel, partyNights } from '@/lib/plans';
 import { WhoList } from './WhoList';
 import { createClient } from '@/lib/supabase/client';
 import { acceptConsent, blockPerson, clearPlan, reportPerson, savePlan, setPlanVisibility, type Vis } from './actions';
@@ -60,10 +60,10 @@ function Hl({ text, q }: { text: string; q: string }) {
 }
 
 export function Salir({
-  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, parties, likes, known, initialNight, feed, me, consented, ready,
+  today, start, focus, spots, week, mine, friends, parties, likes, known, initialNight, feed, me, consented, ready,
 }: {
   today: string; start: string; focus: string | null; spots: Spot[]; week: WeekRow[]; mine: MyPlan[]; friends: Friend[];
-  hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; likes: Record<string, boolean>; known: string[]; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
+  parties: Party[]; likes: Record<string, boolean>; known: string[]; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
 }) {
   // Solo noches de fiesta: jueves, viernes y sábado.
   const days = useMemo(() => partyNights(today), [today]);
@@ -82,6 +82,7 @@ export function Salir({
   const [joining, setJoining] = useState<null | { venue: Venue; change: boolean }>(null);
   const [story, setStory] = useState<Who | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
+  const [asking, setAsking] = useState(false);
   const [pending, startT] = useTransition();
   const sb = useRef<ReturnType<typeof createClient> | null>(null);
   const db = () => (sb.current ??= createClient());
@@ -153,7 +154,6 @@ export function Salir({
   const rowOf = useMemo(() => new Map((rows ?? []).map((r) => [r.venue_id, r])), [rows]);
   const my = plans[sel];
   const phrase = nightPhrase(sel, today);
-  const Phrase = phrase[0].toUpperCase() + phrase.slice(1);
 
   const totals = useMemo(() => {
     const m = new Map<string, number>();
@@ -241,32 +241,12 @@ export function Salir({
     });
   };
 
-  const share = async (v: Venue) => {
-    const url = `${location.origin}/salir?d=${encodeURIComponent(v.id)}&n=${sel}`;
-    const text = `${Phrase} salgo por ${v.name}. ¿Te vienes? Mira quién más va en Vayro:`;
-    try {
-      if (navigator.share) await navigator.share({ title: v.name, text, url });
-      else {
-        await navigator.clipboard.writeText(`${text} ${url}`);
-        setErr('Enlace copiado. Pégalo donde quieras.');
-      }
-    } catch {}
-  };
-
   const friendsBy = useMemo(() => {
     const m = new Map<string, Friend[]>();
     for (const f of friends) m.set(f.night, [...(m.get(f.night) ?? []), f]);
     return m;
   }, [friends]);
   const friendsTonight = useMemo(() => friendsBy.get(sel) ?? [], [friendsBy, sel]);
-  // Tus colegas: primero los que salen esa noche, luego por gente conocida este mes.
-  const crewRows = useMemo(() => crew
-    .map((c) => ({ c, f: friendsTonight.find((f) => f.profile_id === c.id) ?? null }))
-    .sort((a, b) => Number(!!b.f) - Number(!!a.f) || b.c.points - a.c.points || a.c.name.localeCompare(b.c.name)), [crew, friendsTonight]);
-  const nextOf = (id: string) => {
-    const f = friends.find((x) => x.profile_id === id && x.night > sel);
-    return f ? `${nightChip(f.night, today)} va a ${f.venue}` : null;
-  };
   const openSpot = open ? byId.get(open) ?? null : null;
 
   // Buscador: salen las discotecas según escribes (primero las que empiezan así, luego las que más gente tienen).
@@ -344,9 +324,9 @@ export function Salir({
 
       <div className="so-days" role="tablist" aria-label="Noche">
         {days.map((d) => (
-          <button key={d} type="button" role="tab" aria-selected={d === sel} className={d === sel ? 'on' : ''} onClick={() => { setSel(d); setErr(''); }}>
+          <button key={d} type="button" role="tab" aria-selected={d === sel} className={`${d === sel ? 'on' : ''}${d < today ? ' past' : ''}`} disabled={d < today} onClick={() => { setSel(d); setErr(''); }}>
             <b>{partyLabel(d, today).day}</b>
-            <small>{partyLabel(d, today).sub}</small>
+            <small>{d < today ? 'Acabó' : partyLabel(d, today).sub}</small>
             {plans[d] && <i aria-label="Tienes plan" />}
           </button>
         ))}
@@ -363,11 +343,12 @@ export function Salir({
             </button>
             <div className="plan-acts">
               {tix && <a className="plan-tix" href={tix} target="_blank" rel="noopener sponsored">Entradas</a>}
-              <button type="button" className="plan-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
+              <button type="button" className="plan-x" aria-label="Ya no voy" onClick={() => setAsking(true)} disabled={pending}><Icon name="close" size={15} /></button>
             </div>
           </div>
         );
       })()}
+      {sel < today && <p className="so-ended">Esta semana ya acabó. El lunes salen el jueves, viernes y sábado de la semana que viene.</p>}
       {err && <p className="plerr" role="alert">{err}</p>}
       {!ready && <p className="plerr soft">Falta un paso en la base de datos para activar los planes.</p>}
 
@@ -433,40 +414,6 @@ export function Salir({
         )}
       </section>
 
-      <section className="so-sec">
-        <div className="so-sech">
-          <h2>{leagueName ?? 'Tu grupo'}</h2>
-          <Link href="/grupo" className="so-link">{hasLeague ? 'Abrir grupo' : 'Crear grupo'}</Link>
-        </div>
-        {!hasLeague ? (
-          <Link href="/grupo" className="so-league">
-            <span className="so-hit-ic"><Icon name="people" size={17} /></span>
-            <span><b>Tu grupo de fiesta</b><small>Con tus amigos: quién sale, a dónde, el chat y las fotos de la noche.</small></span>
-            <Icon name="chev" size={16} />
-          </Link>
-        ) : crew.length === 0 ? (
-          <Link href="/grupo" className="so-league">
-            <span className="so-hit-ic"><Icon name="send" size={17} /></span>
-            <span><b>Invita a tus amigos</b><small>Pásales el código de tu grupo.</small></span>
-            <Icon name="chev" size={16} />
-          </Link>
-        ) : (
-          <ul className="so-crew">
-            {crewRows.map(({ c, f }) => (
-              <li key={c.id}>
-                <button type="button" onClick={() => f && setOpen(f.venue_id)} disabled={!f} className={f ? 'goes' : ''}>
-                  <span className="so-crew-av"><Avatar name={c.name} photoUrl={c.photo} /></span>
-                  <span className="so-crew-t">
-                    <b>{c.name}</b>
-                    <small>{f ? <>Va a <em>{f.venue}</em></> : nextOf(c.id) ?? `Sin plan ${phrase}`}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {openSpot && (
         <VenueSheet
           spot={openSpot}
@@ -482,8 +429,8 @@ export function Salir({
           pending={pending}
           friends={friendsTonight.filter((f) => f.venue_id === openSpot.id)}
           onGo={() => go(openSpot)}
-          onDrop={drop}
-          onShare={() => share(openSpot)}
+          onDrop={() => setAsking(true)}
+          ended={sel < today}
           onPerson={setPerson}
           likes={likes}
           hasPhoto={!!me.photo}
@@ -503,6 +450,16 @@ export function Salir({
           hasPhoto={!!me.photo}
           onPick={confirmJoin}
           onClose={() => setJoining(null)}
+        />
+      )}
+
+      {asking && my && (
+        <Confirm
+          title={`¿Ya no vas a ${my.venue.name}?`}
+          text="Se quitará tu plan de esta noche, también en tu grupo."
+          action="Ya no voy"
+          onOk={() => { drop(); setOpen(null); }}
+          onClose={() => setAsking(false)}
         />
       )}
 
@@ -527,13 +484,14 @@ export function Salir({
 
 /** Ficha de un sitio: la fiesta de esa noche, estados desde allí, quién va y apuntarse. */
 function VenueSheet({
-  spot, row, party, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, onGo, onDrop, onShare, onPerson, likes, hasPhoto, err, onClose,
+  spot, row, party, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, onGo, onDrop, ended, onPerson, likes, hasPhoto, err, onClose,
 }: {
   spot: Spot; row: NightRow | null; party: Party | null; stories: FeedItem[]; onStory: (w: Who) => void; phrase: string; mine: boolean; otherPlan: string | null;
-  vis: Vis; onVis: () => void; pending: boolean; friends: Friend[]; onGo: () => void; onDrop: () => void; onShare: () => void;
+  vis: Vis; onVis: () => void; pending: boolean; friends: Friend[]; onGo: () => void; onDrop: () => void; ended: boolean;
   onPerson: (p: Person) => void; likes: Record<string, boolean>; hasPhoto: boolean; err: string; onClose: () => void;
 }) {
   const [list, setList] = useState(false);
+  const [soon, setSoon] = useState(false);
   const n = row?.people ?? 0;
   const people = row?.names ?? [];
   const hidden = row ? Math.max(0, row.people - people.length - (row.mine ? 1 : 0)) : 0;
@@ -618,15 +576,19 @@ function VenueSheet({
         {otherPlan && !mine && <p className="small mute">Ahora mismo vas a {otherPlan}: si te apuntas aquí, se cambia.</p>}
         {mine && <button type="button" className="vs-visnow" onClick={onVis}><Icon name="lock" size={14} /><span>Vas {phrase}: {VIS_NOW[vis]}</span><u>Cambiar</u></button>}
         {err && <p className="plerr" role="alert">{err}</p>}
-        <div className="vs-acts">
-          {mine
-            ? <button type="button" className="btn ghost" onClick={onDrop} disabled={pending}>Ya no voy</button>
-            : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>Me apunto</button>}
-          {spot.tickets_url && <a className="btn vs-buy" href={spot.tickets_url} target="_blank" rel="noopener sponsored">Comprar entradas</a>}
-        </div>
+        {ended ? (
+          <p className="so-ended">Esta noche ya acabó.</p>
+        ) : (
+          <div className="vs-acts">
+            {mine
+              ? <button type="button" className="btn ghost" onClick={onDrop} disabled={pending}>Ya no voy</button>
+              : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>Me apunto</button>}
+            <button type="button" className="btn vs-buy" onClick={() => setSoon(true)}>Conseguir entrada</button>
+          </div>
+        )}
+        {soon && <p className="small mute" role="status">Muy pronto podrás conseguir tu entrada desde aquí.</p>}
         <div className="vs-acts sec">
           <a className="btn sec" href={directions(spot)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} />Cómo llegar</a>
-          <button type="button" className="btn sec" onClick={onShare}><Icon name="send" size={16} />Compartir</button>
         </div>
       </div>
     </Sheet>
@@ -670,8 +632,22 @@ function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { 
   const [why, setWhy] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, start] = useTransition();
+  const [blocking, setBlocking] = useState(false);
   return (
     <Sheet title={p.name} onClose={onClose}>
+      {blocking && (
+        <Confirm
+          title={`¿Bloquear a ${p.name}?`}
+          text="No os veréis en Salir ni en los estados. No se lo diremos. Puedes desbloquearle en Ajustes."
+          action="Bloquear"
+          onOk={() => start(async () => {
+            const r = await blockPerson(p.id!, p.name);
+            setMsg(r.ok ? `Has bloqueado a ${p.name}.` : r.error);
+            setMode('done');
+          })}
+          onClose={() => setBlocking(false)}
+        />
+      )}
       <div className="pp">
         <span className={`pp-av${p.st ? ' st' : ''}`}>
           {p.photo
@@ -702,11 +678,7 @@ function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { 
             ? <p className="vs-crush"><MatchMark /> <span>Os gustáis. Solo lo sabéis vosotros.</span></p>
             : <LikeButton otherId={p.id} name={p.name} photo={p.photo} initial={like} />)}
           <div className="pp-safe">
-            <button type="button" disabled={busy || !p.id} onClick={() => start(async () => {
-              const r = await blockPerson(p.id!, p.name);
-              setMsg(r.ok ? `Has bloqueado a ${p.name}. Ya no os veréis en Salir ni en los estados.` : r.error);
-              setMode('done');
-            })}><Icon name="ban" size={14} />Bloquear</button>
+            <button type="button" disabled={busy || !p.id} onClick={() => setBlocking(true)}><Icon name="ban" size={14} />Bloquear</button>
             <button type="button" onClick={() => setMode('report')}>Denunciar</button>
           </div>
         </>

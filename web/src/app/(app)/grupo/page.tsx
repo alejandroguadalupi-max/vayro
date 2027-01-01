@@ -2,15 +2,15 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
-import { Submit } from '@/components/Submit';
 import { localDate } from '@/lib/contacts';
 import { requireProfile } from '@/lib/dal';
 import { SITE_URL } from '@/lib/env';
 import { addDays, partyNights, pickParty } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
 import { signedUrls } from '@/lib/uploads';
-import { groupFeed, leaveLeague, type Post } from './actions';
-import { LeagueForms, ShareLeague } from './Forms';
+import { syncOuting } from '@/lib/outing';
+import { groupFeed, type Post } from './actions';
+import { LeagueForms, LeaveGroup, ShareLeague } from './Forms';
 import { GroupNight, type GState, type Member } from './GroupNight';
 
 export const metadata: Metadata = { title: 'Tu grupo' };
@@ -54,7 +54,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
   const mems = (memRes.error ? [] : memRes.data ?? []) as Mem[];
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(sp.n ?? '') ? sp.n! : null;
   const night = asked && (week.includes(asked) || mems.some((m) => m.night === asked)) ? asked : pickParty(today);
-  const memory = !week.includes(night);
+  const memory = night < today || !week.includes(night);
   const open = night >= addDays(today, -3);
 
   const [rows, st, posts, vs, plan] = await Promise.all([
@@ -64,10 +64,17 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
     supabase.from('venues').select('id,name').eq('zone', 'lpa').order('name').limit(600),
     supabase.from('plans').select('venue_id').eq('profile_id', me.id).eq('night', night).maybeSingle(),
   ]);
-  const members = (rows.error ? [] : rows.data ?? []) as Member[];
+  let members = (rows.error ? [] : rows.data ?? []) as Member[];
+  // Si te apuntaste en Salir antes de que estuvieran conectados, aparece también aquí.
+  const planVenue = (plan.data as { venue_id: string } | null)?.venue_id ?? null;
+  if (planVenue && night >= today && members.some((m) => m.me && !m.going)) {
+    await syncOuting(supabase, me.id, night, planVenue, { plan: false });
+    const again = await supabase.rpc('group_night', { p_league: current.id, p_night: night });
+    if (!again.error) members = (again.data ?? []) as Member[];
+  }
   const state = ((st.data ?? [])[0] as GState | undefined) ?? { joined: false, moment_at: null, moment_open: false };
   const venues = (vs.data ?? []) as { id: string; name: string }[];
-  const past = mems.filter((m) => !week.includes(m.night));
+  const past = mems.filter((m) => m.night < today);
   const covers = await signedUrls('grupo', past.map((m) => m.cover).filter((c): c is string => !!c));
 
   return (
@@ -93,6 +100,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         key={`${current.id}:${night}`}
         league={current.id}
         code={current.code}
+        name={current.name}
         night={night}
         today={today}
         week={week}
@@ -103,7 +111,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         state={state}
         posts={(posts ?? []) as Post[]}
         venues={venues}
-        myPlan={(plan.data as { venue_id: string } | null)?.venue_id ?? null}
+        myPlan={planVenue}
         focusPhoto={sp.foto === '1'}
       />
 
@@ -134,10 +142,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         <summary>Crear otro grupo o unirme a otro</summary>
         <LeagueForms code={joinCode || undefined} />
       </details>
-      <form action={leaveLeague} className="lgleave">
-        <input type="hidden" name="id" value={current.id} />
-        <Submit className="btn ghost sm" pendingText="Saliendo…">Salir de este grupo</Submit>
-      </form>
+      <LeaveGroup id={current.id} name={current.name} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '@/components/Avatar';
+import { Confirm } from '@/components/Confirm';
 import { Icon } from '@/components/Icon';
 import { fitJpeg } from '@/lib/image';
 import { norm } from '@/lib/geo';
@@ -23,15 +24,16 @@ const WINDOW_MS = 15 * 60_000;
  * y las fotos de esa noche, y reciben el aviso de la foto de grupo sorpresa.
  */
 export function GroupNight({
-  league, code, night, today, week, memory, open, tz, members: initial, state, posts: first, venues, myPlan, focusPhoto,
+  league, code, name, night, today, week, memory, open, tz, members: initial, state, posts: first, venues, myPlan, focusPhoto,
 }: {
-  league: string; code: string; night: string; today: string; week: string[]; memory: boolean; open: boolean; tz: string;
+  league: string; code: string; name: string; night: string; today: string; week: string[]; memory: boolean; open: boolean; tz: string;
   members: Member[]; state: GState; posts: Post[]; venues: Opt[]; myPlan: string | null; focusPhoto: boolean;
 }) {
   const router = useRouter();
   const [members, setMembers] = useState(initial);
   const [err, setErr] = useState('');
   const [picking, setPicking] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
   const me = members.find((m) => m.me);
   const going = members.filter((m) => m.going);
@@ -63,13 +65,17 @@ export function GroupNight({
 
   return (
     <div className="gn">
-      {memory ? (
+      {memory && week.some((d) => d >= today) ? (
         <Link href={`/grupo?g=${code}`} className="gn-back"><Icon name="back" size={16} />Volver a esta semana</Link>
       ) : (
         <div className="so-days" role="tablist" aria-label="Noche">
-          {week.map((d) => (
-            <Link key={d} href={`/grupo?g=${code}&n=${d}`} role="tab" aria-selected={d === night} className={d === night ? 'on' : ''} replace scroll={false}>
-              <b>{partyLabel(d, today).day}</b><small>{partyLabel(d, today).sub}</small>
+          {week.map((d) => d < today && d !== night ? (
+            <Link key={d} href={`/grupo?g=${code}&n=${d}`} role="tab" aria-selected={false} className="past" replace scroll={false}>
+              <b>{partyLabel(d, today).day}</b><small>Acabó</small>
+            </Link>
+          ) : (
+            <Link key={d} href={`/grupo?g=${code}&n=${d}`} role="tab" aria-selected={d === night} className={`${d === night ? 'on' : ''}${d < today ? ' past' : ''}`} replace scroll={false}>
+              <b>{partyLabel(d, today).day}</b><small>{d < today ? 'Acabó' : partyLabel(d, today).sub}</small>
             </Link>
           ))}
         </div>
@@ -86,7 +92,7 @@ export function GroupNight({
           <span className="gn-me-t"><small>{Cap(phrase)} sales a</small><b>{me?.venue}</b></span>
           <span className="gn-me-a">
             <button type="button" onClick={() => setPicking(true)} disabled={pending}>Cambiar</button>
-            <button type="button" onClick={() => vote(null)} disabled={pending}>No salgo</button>
+            <button type="button" onClick={() => setAsking(true)} disabled={pending}>No salgo</button>
           </span>
         </div>
       ) : open ? (
@@ -117,10 +123,21 @@ export function GroupNight({
         </p>
       </section>
 
+      {asking && (
+        <Confirm
+          title={`¿Ya no sales ${phrase}?`}
+          text="Se quitará tu plan también en Salir y dejarás de ver el chat y las fotos de esta noche."
+          action="No salgo"
+          onOk={() => vote(null)}
+          onClose={() => setAsking(false)}
+        />
+      )}
+
       {joined ? (
         <Thread
           key={`${league}:${night}`}
           league={league}
+          name={name}
           night={night}
           tz={tz}
           open={open}
@@ -191,8 +208,8 @@ function Picker({ phrase, spots, venues, myPlan, pending, onPick, onCancel }: {
 }
 
 /** El chat de la noche: mensajes, fotos y la foto de grupo sorpresa. */
-function Thread({ league, night, tz, open, memory, tonight, state, first, focusPhoto, crew }: {
-  league: string; night: string; tz: string; open: boolean; memory: boolean; tonight: boolean; state: GState; first: Post[]; focusPhoto: boolean; crew: number;
+function Thread({ league, name, night, tz, open, memory, tonight, state, first, focusPhoto, crew }: {
+  league: string; name: string; night: string; tz: string; open: boolean; memory: boolean; tonight: boolean; state: GState; first: Post[]; focusPhoto: boolean; crew: number;
 }) {
   const [posts, setPosts] = useState<Post[]>(first);
   const [text, setText] = useState('');
@@ -200,9 +217,10 @@ function Thread({ league, night, tz, open, memory, tonight, state, first, focusP
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<string | null>(null);
+  const [full, setFull] = useState(focusPhoto);
+  const [del, setDel] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const endRef = useRef<HTMLDivElement>(null);
-  const momentRef = useRef<HTMLInputElement>(null);
   const last = posts[posts.length - 1]?.at ?? null;
 
   const momentAt = state.moment_at ? new Date(state.moment_at).getTime() : null;
@@ -228,22 +246,28 @@ function Thread({ league, night, tz, open, memory, tonight, state, first, focusP
     return () => window.clearInterval(t);
   }, [momentOpen]);
 
-  // Al llegar mensajes nuevos (no al abrir), baja hasta el último.
-  const seen = useRef(posts.length);
+  // Al abrir el chat y al llegar mensajes nuevos, baja hasta el último.
   useEffect(() => {
-    if (posts.length > seen.current) endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-    seen.current = posts.length;
-  }, [posts.length]);
+    if (full) endRef.current?.scrollIntoView({ block: 'end' });
+  }, [full, posts.length]);
 
+  // Con el chat abierto a pantalla completa, la página de detrás no se mueve.
   useEffect(() => {
-    if (focusPhoto && momentOpen) momentRef.current?.focus();
-  }, [focusPhoto, momentOpen]);
+    if (!full) return;
+    const o = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = o;
+    };
+  }, [full]);
+
 
   const choose = async (f: File | undefined, moment: boolean) => {
     if (!f) return;
     setErr('');
     try {
       const blob = await fitJpeg(f);
+      setFull(true);
       setFile((old) => {
         if (old) URL.revokeObjectURL(old.url);
         return { blob, url: URL.createObjectURL(blob), moment };
@@ -276,6 +300,7 @@ function Thread({ league, night, tz, open, memory, tonight, state, first, focusP
   };
 
   const remove = async (id: string) => {
+    setDel(null);
     setPosts((ps) => ps.filter((p) => p.id !== id));
     await groupDelete(id);
   };
@@ -284,20 +309,33 @@ function Thread({ league, night, tz, open, memory, tonight, state, first, focusP
   const moments = posts.filter((p) => p.moment && p.photo);
   const photos = posts.filter((p) => p.photo);
 
+  const lastPost = posts[posts.length - 1];
+  const faces = [...new Map(posts.map((p) => [p.profile_id, p])).values()].slice(-4);
+  const banner = momentOpen ? (
+    <div className="gt-now">
+      <span className="gt-now-t"><small>Foto de grupo</small><b>Ahora · quedan {mmss(left)}</b><span>Juntaos todos y sacadla antes de que acabe el tiempo.</span></span>
+      <label className="gt-now-b">
+        <Icon name="camera" size={18} />Sacar foto
+        <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { choose(e.target.files?.[0], true); e.target.value = ''; }} />
+      </label>
+    </div>
+  ) : null;
+
   return (
     <section className="gt" aria-label="Chat de la noche">
-      {momentOpen ? (
-        <div className="gt-now">
-          <span className="gt-now-t"><small>Foto de grupo</small><b>Ahora · quedan {mmss(left)}</b><span>Juntaos todos y sacadla antes de que acabe el tiempo.</span></span>
-          <label className="gt-now-b">
-            <Icon name="camera" size={18} />Sacar foto
-            <input ref={momentRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { choose(e.target.files?.[0], true); e.target.value = ''; }} />
-          </label>
-        </div>
-      ) : !state.moment_at && (tonight || !memory) && open && crew >= 1 ? (
+      {banner}
+      <button type="button" className="gc-card" onClick={() => setFull(true)}>
+        <span className="gc-card-ic"><Icon name="chat" size={20} /></span>
+        <span className="gc-card-t">
+          <b>Chat de la noche</b>
+          <small>{lastPost ? `${lastPost.mine ? 'Tú' : lastPost.name}: ${lastPost.body || (lastPost.moment ? 'Foto de grupo' : 'Foto')}` : 'Aún no hay mensajes. Escribid el primero.'}</small>
+        </span>
+        {faces.length > 0 && <span className="gc-card-f" aria-hidden>{faces.map((p) => <Avatar key={p.profile_id} name={p.name} photoUrl={p.avatar} />)}</span>}
+        <Icon name="chev" size={16} />
+      </button>
+      {!state.moment_at && (tonight || !memory) && open && crew >= 1 && (
         <p className="gt-hint"><Icon name="clock" size={15} /><span>A una hora sorpresa de la noche os llegará el aviso para la <b>foto de grupo</b>. Tendréis 15 minutos.</span></p>
-      ) : null}
-
+      )}
       {moments.length > 0 && (
         <div className="gt-moments">
           {moments.map((p) => (
@@ -309,71 +347,83 @@ function Thread({ league, night, tz, open, memory, tonight, state, first, focusP
           ))}
         </div>
       )}
+      {photos.length > 0 && <p className="gt-count">{photos.length} {photos.length === 1 ? 'foto' : 'fotos'} de la noche</p>}
 
-      {photos.length > 3 && <p className="gt-count">{photos.length} fotos de la noche</p>}
-
-      <ol className="gt-list">
-        {posts.length === 0 && <li className="gt-empty">Aún no hay mensajes. Abrid la noche: a qué hora quedáis, dónde…</li>}
-        {posts.map((p, k) => {
-          const prev = posts[k - 1];
-          const head = !prev || prev.profile_id !== p.profile_id || new Date(p.at).getTime() - new Date(prev.at).getTime() > 10 * 60_000;
-          return (
-            <li key={p.id} className={`gt-m${p.mine ? ' me' : ''}${head ? ' head' : ''}`}>
-              {!p.mine && <span className="gt-av">{head && <Avatar name={p.name} photoUrl={p.avatar} />}</span>}
-              <div className="gt-b">
-                {head && !p.mine && <small className="gt-n">{p.name}</small>}
-                {p.photo && (
-                  <button type="button" className="gt-ph" onClick={() => setView(p.photo)}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.photo} alt={`Foto de ${p.name}`} loading="lazy" />
-                    {p.moment && <i>Foto de grupo</i>}
-                  </button>
-                )}
-                {p.body && <p>{p.body}</p>}
-                <small className="gt-t">
-                  {time(p.at)}
-                  {p.mine && open && <button type="button" onClick={() => remove(p.id)} aria-label="Borrar mensaje"><Icon name="trash" size={12} /></button>}
-                </small>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      <div ref={endRef} />
-
-      {open ? (
-        <div className="gt-bar">
-          {file && (
-            <div className="gt-prev">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={file.url} alt="Foto elegida" />
-              {file.moment && momentOpen && <i>Foto de grupo</i>}
-              <button type="button" aria-label="Quitar foto" onClick={() => { URL.revokeObjectURL(file.url); setFile(null); }}><Icon name="close" size={14} /></button>
-            </div>
-          )}
-          {err && <p className="plerr" role="alert">{err}</p>}
-          <div className="gt-in">
-            <label className="gt-ib" aria-label="Mandar una foto">
-              <Icon name="image" size={20} />
-              <input type="file" accept="image/*" hidden onChange={(e) => { choose(e.target.files?.[0], false); e.target.value = ''; }} />
-            </label>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-              placeholder="Mensaje al grupo"
-              maxLength={1000}
-              aria-label="Mensaje al grupo"
-              enterKeyHint="send"
-            />
-            <button type="button" className="gt-send" onClick={send} disabled={busy || (!text.trim() && !file)} aria-label="Enviar">
-              <Icon name="send" size={18} />
-            </button>
+      {full && typeof document !== 'undefined' && createPortal(
+        <div className="gc" role="dialog" aria-modal="true" aria-label={`Chat de ${name}`}>
+          <header className="gc-h">
+            <button type="button" className="gc-back" onClick={() => setFull(false)} aria-label="Volver"><Icon name="back" size={20} /></button>
+            <span className="gc-h-t"><b>{name}</b><small>{Cap(longDay(night))}{crew > 0 ? ` · ${crew} ${crew === 1 ? 'sale' : 'salen'}` : ''}</small></span>
+          </header>
+          <div className="gc-body">
+            {banner}
+            <ol className="gt-list">
+              {posts.length === 0 && <li className="gt-empty">Aún no hay mensajes. Abrid la noche: a qué hora quedáis, dónde…</li>}
+              {posts.map((p, k) => {
+                const prev = posts[k - 1];
+                const head = !prev || prev.profile_id !== p.profile_id || new Date(p.at).getTime() - new Date(prev.at).getTime() > 10 * 60_000;
+                return (
+                  <li key={p.id} className={`gt-m${p.mine ? ' me' : ''}${head ? ' head' : ''}`}>
+                    {!p.mine && <span className="gt-av">{head && <Avatar name={p.name} photoUrl={p.avatar} />}</span>}
+                    <div className="gt-b">
+                      {head && !p.mine && <small className="gt-n">{p.name}</small>}
+                      {p.photo && (
+                        <button type="button" className="gt-ph" onClick={() => setView(p.photo)}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={p.photo} alt={`Foto de ${p.name}`} loading="lazy" />
+                          {p.moment && <i>Foto de grupo</i>}
+                        </button>
+                      )}
+                      {p.body && <p>{p.body}</p>}
+                      <small className="gt-t">
+                        {time(p.at)}
+                        {p.mine && open && <button type="button" onClick={() => setDel(p.id)} aria-label="Borrar mensaje"><Icon name="trash" size={12} /></button>}
+                      </small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            <div ref={endRef} />
           </div>
-        </div>
-      ) : (
-        <p className="so-foot">Esta noche ya se cerró. Queda como recuerdo para los que salisteis.</p>
+          {open ? (
+            <div className="gc-bar">
+              {file && (
+                <div className="gt-prev">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={file.url} alt="Foto elegida" />
+                  {file.moment && momentOpen && <i>Foto de grupo</i>}
+                  <button type="button" aria-label="Quitar foto" onClick={() => { URL.revokeObjectURL(file.url); setFile(null); }}><Icon name="close" size={14} /></button>
+                </div>
+              )}
+              {err && <p className="plerr" role="alert">{err}</p>}
+              <div className="gt-in">
+                <label className="gt-ib" aria-label="Mandar una foto">
+                  <Icon name="image" size={20} />
+                  <input type="file" accept="image/*" hidden onChange={(e) => { choose(e.target.files?.[0], false); e.target.value = ''; }} />
+                </label>
+                <input
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+                  placeholder="Mensaje al grupo"
+                  maxLength={1000}
+                  aria-label="Mensaje al grupo"
+                  enterKeyHint="send"
+                />
+                <button type="button" className="gt-send" onClick={send} disabled={busy || (!text.trim() && !file)} aria-label="Enviar">
+                  <Icon name="send" size={18} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="gc-closed">Esta noche ya se cerró. Queda como recuerdo para los que salisteis.</p>
+          )}
+        </div>,
+        document.body,
       )}
+
+      {del && <Confirm title="¿Borrar el mensaje?" text="Se borrará para todo el grupo." action="Borrar" onOk={() => remove(del)} onClose={() => setDel(null)} />}
 
       {view && typeof document !== 'undefined' && createPortal(
         <div className="gt-view" role="dialog" aria-label="Foto" onClick={() => setView(null)}>

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { removePhotos, signedUrls, uploadPhoto } from '@/lib/uploads';
+import { syncOuting } from '@/lib/outing';
 
 export type LeagueState = { error?: string };
 
@@ -51,13 +52,16 @@ export async function leaveLeague(fd: FormData) {
 
 /** «Salgo y voy a X» esa noche (o «no salgo» con venue = null). */
 export async function groupVote(league: string, night: string, venue: string | null): Promise<{ ok: boolean; error?: string }> {
-  await requireProfile();
+  const me = await requireProfile();
   if (!isId(league) || !isDay(night)) return { ok: false, error: 'No se pudo guardar.' };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('group_vote', { p_league: league, p_night: night, p_venue: venue });
   if (error) return { ok: false, error: 'Falta un paso en la base de datos para activar el grupo.' };
   if (data !== 'ok') return { ok: false, error: data === 'date' ? 'Esa noche ya pasó.' : 'No se pudo guardar.' };
+  // Lo mismo en Salir y en tus otros grupos.
+  await syncOuting(supabase, me.id, night, venue, { plan: true });
   revalidatePath('/grupo');
+  revalidatePath('/salir');
   return { ok: true };
 }
 

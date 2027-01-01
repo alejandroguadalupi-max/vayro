@@ -6,6 +6,7 @@ import type { Venue } from '@/lib/geo';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { verifyPlace } from '@/lib/places';
+import { syncOuting } from '@/lib/outing';
 
 export type Vis = 'anon' | 'friends' | 'all';
 export type PlanResult = { ok: true; venue?: Venue } | { ok: false; error: string };
@@ -55,6 +56,8 @@ export async function savePlan(night: string, venue: Venue, vis: Vis): Promise<P
   if (error) return { ok: false, error: isMissing(error.code) ? MISSING : 'No se pudo guardar tu plan.' };
   if (data === 'date') return { ok: false, error: 'Solo puedes apuntar planes de las próximas dos semanas.' };
   if (data !== 'ok') return { ok: false, error: 'No se pudo guardar tu plan.' };
+  await syncOuting(supabase, me.id, night, v.id, { plan: false });
+  revalidatePath('/grupo');
   revalidatePath('/salir');
   revalidatePath('/panel');
   return { ok: true, venue: v };
@@ -72,11 +75,13 @@ export async function setPlanVisibility(night: string, vis: Vis): Promise<PlanRe
 }
 
 export async function clearPlan(night: string): Promise<PlanResult> {
-  await requireProfile();
+  const me = await requireProfile();
   if (!DAY.test(night)) return { ok: false, error: 'Elige una noche.' };
   const supabase = await createClient();
   const { error } = await supabase.rpc('clear_plan', { p_night: night });
   if (error) return { ok: false, error: 'No se pudo quitar tu plan.' };
+  await syncOuting(supabase, me.id, night, null, { plan: false });
+  revalidatePath('/grupo');
   revalidatePath('/salir');
   revalidatePath('/panel');
   return { ok: true };

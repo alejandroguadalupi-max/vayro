@@ -1,9 +1,10 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, useTransition } from 'react';
+import { Confirm } from '@/components/Confirm';
 import { Icon } from '@/components/Icon';
 import { Submit } from '@/components/Submit';
-import { createLeague, joinLeague, type LeagueState } from './actions';
+import { createLeague, joinLeague, leaveLeague, type LeagueState } from './actions';
 
 /** Crear un grupo o unirse con el código de un amigo. */
 export function LeagueForms({ code, open: startOpen }: { code?: string; open?: boolean }) {
@@ -51,5 +52,29 @@ export function ShareLeague({ name, code, url }: { name: string; code: string; u
       <span>Código <b>{code}</b></span>
       <span className="lgshare-go">{copied ? <><Icon name="check" size={16} />Copiado</> : <><Icon name="send" size={16} />Invitar</>}</span>
     </button>
+  );
+}
+
+/** Salir del grupo, con confirmación. */
+export function LeaveGroup({ id, name }: { id: string; name: string }) {
+  const [ask, setAsk] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <div className="lgleave">
+      <button type="button" className="btn ghost sm" disabled={pending} onClick={() => setAsk(true)}>{pending ? 'Saliendo…' : 'Salir de este grupo'}</button>
+      {ask && (
+        <Confirm
+          title={`¿Salir de «${name}»?`}
+          text="Dejarás de ver quién sale, el chat y las fotos del grupo. Para volver necesitarás el código."
+          action="Salir del grupo"
+          onOk={() => start(async () => {
+            const fd = new FormData();
+            fd.set('id', id);
+            await leaveLeague(fd);
+          })}
+          onClose={() => setAsk(false)}
+        />
+      )}
+    </div>
   );
 }
