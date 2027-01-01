@@ -30,3 +30,20 @@ export function defaultNight(today: string): string {
   if (w >= 4) return today;
   return addDays(today, 5 - w);
 }
+
+/** Las tres próximas noches de fiesta (jueves, viernes y sábado), empezando por hoy si lo es. */
+export function partyNights(today: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; out.length < 3 && i < 10; i++) {
+    const d = addDays(today, i);
+    if (dow(d) >= 4) out.push(d);
+  }
+  return out;
+}
+
+/** "Jueves", "Viernes" o "Sábado" (con "Hoy" delante si es hoy). */
+export function partyLabel(d: string, today: string): { day: string; sub: string } {
+  const n = diff(d, today);
+  const day = DOW_LONG[dow(d)];
+  return { day: day[0].toUpperCase() + day.slice(1), sub: n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : `${Number(d.slice(8))}` };
+}

@@ -35,7 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Icon name="bell" />
             <LiveBadge kind="notifications" initial={unread} />
           </Link>
-          <Link className="mebtn" href="/ajustes" aria-label="Tu cuenta y ajustes">
+          <Link className="mebtn" href={view === 'night' ? '/tu' : '/ajustes'} aria-label="Tu perfil">
             <Avatar name={name} photoUrl={profile.photo_url} />
           </Link>
         </div>

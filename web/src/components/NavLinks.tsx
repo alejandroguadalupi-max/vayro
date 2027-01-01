@@ -14,8 +14,8 @@ const NAV: Record<View, Item[]> = {
   // (Lo demás sigue en la app, fuera de la barra: /panel, /contactos, /qr, /liga…)
   night: [
     { href: '/salir', label: 'Salir', icon: 'pin' },
-    { href: '/chats', label: 'Chats', icon: 'chat', badge: 'chats' },
-    { href: '/ajustes', label: 'Tú', icon: 'user' },
+    { href: '/liga', label: 'Grupo', icon: 'people' },
+    { href: '/tu', label: 'Tú', icon: 'user' },
   ],
   business: [
     { href: '/panel', label: 'Inicio', icon: 'home' },

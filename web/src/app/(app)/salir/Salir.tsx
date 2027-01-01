@@ -9,7 +9,8 @@ import { Sheet } from '@/components/Sheet';
 import { StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import { directions, LPA_CENTER, LPA_KM } from '@/lib/gc';
 import { norm, type Venue } from '@/lib/geo';
-import { addDays, nightChip, nightPhrase } from '@/lib/plans';
+import { addDays, nightChip, nightPhrase, partyLabel, partyNights } from '@/lib/plans';
+import { WhoList } from './WhoList';
 import { createClient } from '@/lib/supabase/client';
 import { acceptConsent, blockPerson, clearPlan, reportPerson, savePlan, setPlanVisibility, type Vis } from './actions';
 
@@ -24,15 +25,15 @@ export type WeekRow = { night: string; venue_id: string; people: number };
 export type MyPlan = { night: string; vis: Vis; venue: Venue };
 export type Friend = { profile_id: string; name: string; photo_url: string | null; night: string; venue_id: string; venue: string };
 /** Quien va y te deja ver su nombre. `st` = ha subido estados hoy. */
-type Person = { id?: string; name: string; photo: string | null; handle: string; st?: boolean };
+type Person = { id?: string; name: string; photo: string | null; handle: string; ig?: string | null; st?: boolean };
 export type NightRow = { venue_id: string; name: string; lat: number; lng: number; km: number; people: number; mine: boolean; names: Person[] };
 /** Alguien con quien es mutuo (os gustáis) y sale esa noche. */
 export type Crush = { profile_id: string; name: string; photo_url: string | null; venue_id: string; venue: string; together: boolean };
 
 const VIS: { id: Vis; t: string; d: string }[] = [
-  { id: 'all', t: 'Con mi nombre', d: 'Te ven con nombre y foto quienes también van allí, tu Liga y la gente con la que tienes chat' },
-  { id: 'friends', t: 'Solo mi Liga', d: 'Solo te ven tus colegas de la Liga; para los demás sales con un apodo' },
-  { id: 'anon', t: 'Incógnito', d: 'Sales con un apodo. Si es mutuo con alguien y vais al mismo sitio, os veréis' },
+  { id: 'all', t: 'Con mi nombre', d: 'Te ven con tu foto, tu nombre y tu Instagram quienes también van allí y tus amigos' },
+  { id: 'friends', t: 'Solo amigos', d: 'Solo te ven tus amigos del grupo; para los demás eres uno más en privado' },
+  { id: 'anon', t: 'Incógnito', d: 'Solo sumas al número. Si es mutuo con alguien y vais al mismo sitio, os veréis' },
 ];
 
 const readVis = (): Vis => {
@@ -50,14 +51,6 @@ function who(ps: Person[], hidden = 0): string {
   const rest = Math.max(0, n.length - 2) + hidden;
   if (!rest) return n.join(' y ');
   return `${n.slice(0, 2).join(', ')} y ${rest} más`;
-}
-
-/** Apodos para quien va en privado: no es su nombre, solo para poder contar caras. */
-const NICK = ['Lince', 'Neón', 'Cometa', 'Búho', 'Eclipse', 'Pantera', 'Aurora', 'Zorro', 'Nébula', 'Halcón', 'Marea', 'Orión', 'Brisa', 'Volcán', 'Lobo', 'Selva', 'Cobalto', 'Rayo', 'Sirena', 'Tigre'];
-function nicks(n: number, seed: string): string[] {
-  let h = 0;
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return Array.from({ length: n }, (_, i) => `${NICK[(h + i * 7) % NICK.length]}${i >= NICK.length ? ` ${Math.floor(i / NICK.length) + 1}` : ''}`);
 }
 
 /** La fiesta de esa noche: primero la de esa fecha, si no, la de ese día de la semana. */
@@ -79,8 +72,9 @@ export function Salir({
   today: string; start: string; focus: string | null; spots: Spot[]; week: WeekRow[]; mine: MyPlan[]; friends: Friend[];
   hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; likes: Record<string, boolean>; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
 }) {
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
-  const [sel, setSel] = useState(start);
+  // Solo noches de fiesta: jueves, viernes y sábado.
+  const days = useMemo(() => partyNights(today), [today]);
+  const [sel, setSel] = useState(() => (days.includes(start) ? start : days[0]));
   const [cache, setCache] = useState<Record<string, NightRow[]>>({ [initialNight.night]: initialNight.rows });
   const [crushes, setCrushes] = useState<Record<string, Crush[]>>({ [initialNight.night]: initialNight.crush });
   const [weekRows, setWeekRows] = useState(week);
@@ -357,7 +351,8 @@ export function Salir({
       <div className="so-days" role="tablist" aria-label="Noche">
         {days.map((d) => (
           <button key={d} type="button" role="tab" aria-selected={d === sel} className={d === sel ? 'on' : ''} onClick={() => { setSel(d); setErr(''); }}>
-            {nightChip(d, today)}
+            <b>{partyLabel(d, today).day}</b>
+            <small>{partyLabel(d, today).sub}</small>
             {plans[d] && <i aria-label="Tienes plan" />}
           </button>
         ))}
@@ -367,7 +362,7 @@ export function Salir({
       {my && (
         <div className="so-mine">
           <button type="button" className="so-mine-t" onClick={() => setOpen(my.venue.id)}>
-            {sel === today ? 'Hoy' : nightChip(sel, today)} vas a <b>{my.venue.name}</b>
+            {sel === today ? 'Hoy' : `El ${partyLabel(sel, today).day.toLowerCase()}`} vas a <b>{my.venue.name}</b>
           </button>
           {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={byId.get(my.venue.id)!.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
           <button type="button" className="so-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
@@ -437,8 +432,8 @@ export function Salir({
 
       <section className="so-sec">
         <div className="so-sech">
-          <h2>{leagueName ?? 'Tus amigos'}</h2>
-          <Link href="/liga" className="so-link">{hasLeague ? 'Invitar' : 'Crear grupo'}</Link>
+          <h2>{leagueName ?? 'Tu grupo'}</h2>
+          <Link href="/liga" className="so-link">{hasLeague ? 'Votar dónde salís' : 'Crear grupo'}</Link>
         </div>
         {!hasLeague ? (
           <Link href="/liga" className="so-league">
@@ -474,7 +469,6 @@ export function Salir({
           spot={openSpot}
           row={rowOf.get(openSpot.id) ?? null}
           party={partyFor(parties, openSpot.id, sel)}
-          night={sel}
           stories={feed.filter((f) => !f.mine && f.venue === openSpot.name)}
           onStory={(w) => setStory(w)}
           phrase={phrase}
@@ -490,6 +484,7 @@ export function Salir({
           crush={crush.filter((c) => c.venue_id === openSpot.id)}
           onPerson={setPerson}
           likes={likes}
+          hasPhoto={!!me.photo}
           err={err}
           onClose={() => { setOpen(null); }}
         />
@@ -567,25 +562,20 @@ function VisPick({ value, onChange }: { value: Vis; onChange: (v: Vis) => void }
 
 /** Ficha de un sitio: la fiesta de esa noche, estados desde allí, quién va y apuntarse. */
 function VenueSheet({
-  spot, row, party, night, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, likes, err, onClose,
+  spot, row, party, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, likes, hasPhoto, err, onClose,
 }: {
-  spot: Spot; row: NightRow | null; party: Party | null; night: string; stories: FeedItem[]; onStory: (w: Who) => void; phrase: string; mine: boolean; otherPlan: string | null;
+  spot: Spot; row: NightRow | null; party: Party | null; stories: FeedItem[]; onStory: (w: Who) => void; phrase: string; mine: boolean; otherPlan: string | null;
   vis: Vis; onVis: (v: Vis) => void; pending: boolean; friends: Friend[]; crush: Crush[]; onGo: () => void; onDrop: () => void; onShare: () => void;
-  onPerson: (p: Person) => void; likes: Record<string, boolean>; err: string; onClose: () => void;
+  onPerson: (p: Person) => void; likes: Record<string, boolean>; hasPhoto: boolean; err: string; onClose: () => void;
 }) {
-  const [more, setMore] = useState(false);
+  const [list, setList] = useState(false);
   const n = row?.people ?? 0;
   const people = row?.names ?? [];
   const hidden = row ? Math.max(0, row.people - people.length - (row.mine ? 1 : 0)) : 0;
   const mates = new Set(friends.map((f) => f.profile_id));
   // Con nombre primero (tu liga delante), luego los que van en privado con apodo.
   const named = [...people].sort((a, b) => Number(mates.has(b.id ?? '')) - Number(mates.has(a.id ?? '')) || Number(!!b.st) - Number(!!a.st));
-  const anon = nicks(hidden, `${spot.id}${night}`);
-  const total = named.length + anon.length;
-  const LIMIT = 8;
-  const showNamed = more ? named : named.slice(0, LIMIT);
-  const showAnon = more ? anon : anon.slice(0, Math.max(0, LIMIT - showNamed.length));
-  const rest = total - showNamed.length - showAnon.length;
+  const faces = named.slice(0, 5);
   const about = party?.blurb || spot.promo;
   const meta = [party?.music, party?.starts && `Desde las ${party.starts}`, party?.price].filter(Boolean) as string[];
   const Phrase = phrase[0].toUpperCase() + phrase.slice(1);
@@ -627,32 +617,33 @@ function VenueSheet({
           </div>
         )}
 
-        {total > 0 && (
-          <div className="vs-block">
-            <h3>Quién va</h3>
-            <ul className="vs-who">
-              {showNamed.map((p, k) => (
-                <li key={p.id ?? p.handle ?? k}>
-                  <button type="button" onClick={() => onPerson(p)}>
-                    <span className={`vs-pav${p.st ? ' st' : ''}`}><Avatar name={p.name} photoUrl={p.photo} /></span>
-                    <span className="vs-who-t"><b>{p.name}{p.id && likes[p.id] && <> <MatchMark size={11} /></>}</b>{mates.has(p.id ?? '') ? <small>Tu liga</small> : p.st ? <small>Ha subido estados</small> : null}</span>
-                  </button>
-                </li>
-              ))}
-              {showAnon.map((nick, k) => (
-                <li key={`a${k}`} className="anon">
-                  <span className="vs-anon"><Icon name="user" size={16} /></span>
-                  <span className="vs-who-t"><b>{nick}</b><small>En privado</small></span>
-                </li>
-              ))}
-            </ul>
-            {rest > 0 && <button type="button" className="so-more" onClick={() => setMore(true)}>Ver a los {total} que van</button>}
-            {!mine && hidden > 0 && named.length === 0 ? (
-              <p className="vs-hint"><Icon name="lock" size={12} /> Apúntate para ver los nombres de quienes van con su nombre. Los demás salen con un apodo.</p>
-            ) : hidden > 0 ? (
-              <p className="vs-hint">Quien va en privado sale con un apodo.</p>
-            ) : null}
-          </div>
+        {n > 0 && (
+          <button type="button" className="vs-whob" onClick={() => setList(true)}>
+            <span className="vs-stack" aria-hidden>
+              {faces.length > 0 ? faces.map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />) : <span className="vs-anon"><Icon name="people" size={16} /></span>}
+            </span>
+            <span className="vs-whob-t">
+              <b>Quién va</b>
+              <small>{named.length ? who(named, hidden) : !mine ? 'Apúntate para ver quiénes son' : `${n} ${n === 1 ? 'persona' : 'personas'}, en privado`}</small>
+            </span>
+            <Icon name="chev" size={18} />
+          </button>
+        )}
+        {list && (
+          <WhoList
+            venue={spot.name}
+            phrase={phrase}
+            people={named}
+            hidden={hidden}
+            mates={mates}
+            likes={likes}
+            locked={!mine && named.length === 0}
+            onPerson={onPerson}
+            onClose={() => setList(false)}
+          />
+        )}
+        {!hasPhoto && vis !== 'anon' && (
+          <a className="vs-nophoto" href="/tu"><Icon name="camera" size={16} /><span>Sin foto de perfil sales en privado. <b>Sube una</b> para que te reconozcan.</span></a>
         )}
         {n === 0 && <p className="small mute">Aún no va nadie de Vayro. Sé el primero.</p>}
 
@@ -681,8 +672,8 @@ function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise
   return (
     <Sheet title="Antes de salir con tu nombre" onClose={onClose}>
       <ul className="howto">
-        <li><span><Icon name="user" size={18} /></span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a ese sitio esa noche, tus amigos de la Liga y la gente con la que tienes chat.</> : <><b>Solo te verán tus amigos de la Liga</b>, con tu nombre y tu foto.</>}</span></li>
-        <li><span><Icon name="people" size={18} /></span><span>Para el resto de la gente sales con un <b>apodo</b>, nunca con tu nombre.</span></li>
+        <li><span><Icon name="user" size={18} /></span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a ese sitio esa noche y tus amigos.</> : <><b>Solo te verán tus amigos del grupo</b>, con tu nombre y tu foto.</>}</span></li>
+        <li><span><Icon name="people" size={18} /></span><span>Si no tienes foto de perfil, sales en privado: nadie sabrá quién eres.</span></li>
         <li><span><Icon name="heart" size={18} /></span><span>Si con alguien es mutuo (os gustáis), veréis a dónde va el otro.</span></li>
         <li><span><Icon name="lock" size={18} /></span><span>Puedes pasar a <b>incógnito</b> o borrar tu plan cuando quieras. Se borra solo a los 7 días.</span></li>
         <li><span><Icon name="ban" size={18} /></span><span>Si alguien te molesta, tócale en la lista para <b>bloquearle o denunciarle</b>.</span></li>
@@ -696,7 +687,7 @@ function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise
   );
 }
 
-/** Tocar a alguien de la lista: ver sus estados, bloquearle o denunciarle. */
+/** Tocar a alguien: quién es (foto, nombre, Instagram), me gusta, estados, bloquear o denunciar. */
 function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { liked: boolean; mutual: boolean }; venue: string; onStory: () => void; onClose: () => void }) {
   const [mode, setMode] = useState<'menu' | 'report' | 'done'>('menu');
   const [why, setWhy] = useState('');
@@ -704,13 +695,19 @@ function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { 
   const [busy, start] = useTransition();
   return (
     <Sheet title={p.name} onClose={onClose}>
-      <div className="ps-who">
-        <Avatar name={p.name} photoUrl={p.photo} size="lg" />
-        <small>Va a {venue}</small>
+      <div className="pp">
+        <span className={`pp-av${p.st ? ' st' : ''}`}>
+          {p.photo
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={p.photo} alt={p.name} />
+            : <Avatar name={p.name} photoUrl={null} size="lg" />}
+        </span>
+        {venue && <small className="pp-v">Va a {venue}</small>}
+        <div className="pp-acts">
+          {p.ig && <a className="pp-ig" href={`https://instagram.com/${encodeURIComponent(p.ig)}`} target="_blank" rel="noopener noreferrer"><Icon name="ig" size={17} />@{p.ig}</a>}
+          {p.st && <button type="button" className="pp-st" onClick={onStory}><Icon name="camera" size={16} />Estados</button>}
+        </div>
       </div>
-      {p.id && mode === 'menu' && (like.mutual
-        ? <p className="vs-crush"><MatchMark /> <span>Es mutuo: os gustáis. Solo lo sabéis vosotros.</span></p>
-        : <LikeButton otherId={p.id} name={p.name} photo={p.photo} initial={like} />)}
       {mode === 'done' ? (
         <p className="notice" role="status">{msg}</p>
       ) : mode === 'report' ? (
@@ -723,15 +720,19 @@ function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { 
           })}>Enviar denuncia</button>
         </div>
       ) : (
-        <div className="stack" style={{ gap: 8 }}>
-          {p.st && <button type="button" className="btn acc" onClick={onStory}><Icon name="camera" />Ver sus estados</button>}
-          <button type="button" className="btn sec" disabled={busy || !p.id} onClick={() => start(async () => {
-            const r = await blockPerson(p.id!, p.name);
-            setMsg(r.ok ? `Has bloqueado a ${p.name}. Ya no os veréis en Salir ni en los estados.` : r.error);
-            setMode('done');
-          })}><Icon name="ban" />Bloquear</button>
-          <button type="button" className="btn ghost bad" onClick={() => setMode('report')}>Denunciar</button>
-        </div>
+        <>
+          {p.id && (like.mutual
+            ? <p className="vs-crush"><MatchMark /> <span>Os gustáis. Solo lo sabéis vosotros.</span></p>
+            : <LikeButton otherId={p.id} name={p.name} photo={p.photo} initial={like} />)}
+          <div className="pp-safe">
+            <button type="button" disabled={busy || !p.id} onClick={() => start(async () => {
+              const r = await blockPerson(p.id!, p.name);
+              setMsg(r.ok ? `Has bloqueado a ${p.name}. Ya no os veréis en Salir ni en los estados.` : r.error);
+              setMode('done');
+            })}><Icon name="ban" size={14} />Bloquear</button>
+            <button type="button" onClick={() => setMode('report')}>Denunciar</button>
+          </div>
+        </>
       )}
     </Sheet>
   );

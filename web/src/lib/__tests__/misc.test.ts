@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dayDiff, localDate, matchesQuery, parseLink, relativeDay, type ContactRow } from '@/lib/contacts';
 import { handleProblem, normalizeHandle } from '@/lib/handle';
 import { safeNext } from '@/lib/next-path';
+import { partyNights } from '@/lib/plans';
 import { ipHash, signTapToken, verifyTapToken } from '@/lib/tokens';
 import { vcardFromContact, vcardFromPublic } from '@/lib/vcard';
 import { DEFAULT_VISIBILITY, toPublic, type ProfileRow } from '@/lib/profile';
@@ -96,5 +97,13 @@ describe('vCard', () => {
     const biz = vcardFromPublic(toPublic(row, 'business'), 'https://tap.example/@alex');
     expect(biz).toContain('ORG:Norte');
     expect(biz).toContain('EMAIL;TYPE=INTERNET:a@n.es');
+  });
+});
+
+describe('partyNights', () => {
+  it('da jueves, viernes y sábado', () => {
+    expect(partyNights('2027-01-04')).toEqual(['2027-01-07', '2027-01-08', '2027-01-09']); // lunes
+    expect(partyNights('2027-01-09')).toEqual(['2027-01-09', '2027-01-14', '2027-01-15']); // sábado
+    expect(partyNights('2027-01-01')).toEqual(['2027-01-01', '2027-01-02', '2027-01-07']); // viernes
   });
 });
