@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
-import { MatchMark } from '@/components/LikeButton';
+import { LikeButton, MatchMark } from '@/components/LikeButton';
 import { Sheet } from '@/components/Sheet';
 import { StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import { directions, LPA_CENTER, LPA_KM } from '@/lib/gc';
@@ -66,9 +66,6 @@ function partyFor(parties: Party[], venue: string, night: string): Party | null 
   return parties.find((p) => p.venue_id === venue && p.night === night) ?? parties.find((p) => p.venue_id === venue && !p.night && p.weekday === wd) ?? null;
 }
 
-/** El botón de entradas pasa por el servidor: apunta el clic y te lleva al enlace de tu RRPP. */
-const tix = (venue: string, night: string) => `/t/${encodeURIComponent(venue)}?n=${night}`;
-
 /** Resalta lo que has escrito dentro del nombre. */
 function Hl({ text, q }: { text: string; q: string }) {
   const i = norm(text).indexOf(norm(q));
@@ -77,10 +74,10 @@ function Hl({ text, q }: { text: string; q: string }) {
 }
 
 export function Salir({
-  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, parties, initialNight, feed, me, consented, ready,
+  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, parties, likes, initialNight, feed, me, consented, ready,
 }: {
   today: string; start: string; focus: string | null; spots: Spot[]; week: WeekRow[]; mine: MyPlan[]; friends: Friend[];
-  hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
+  hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; likes: Record<string, boolean>; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
 }) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
   const [sel, setSel] = useState(start);
@@ -372,7 +369,7 @@ export function Salir({
           <button type="button" className="so-mine-t" onClick={() => setOpen(my.venue.id)}>
             {sel === today ? 'Hoy' : nightChip(sel, today)} vas a <b>{my.venue.name}</b>
           </button>
-          {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={tix(my.venue.id, sel)} target="_blank" rel="noopener sponsored">Entradas</a>}
+          {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={byId.get(my.venue.id)!.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
           <button type="button" className="so-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
           <button type="button" className="so-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
         </div>
@@ -440,19 +437,19 @@ export function Salir({
 
       <section className="so-sec">
         <div className="so-sech">
-          <h2>{leagueName ?? 'Tu liga'}</h2>
-          <Link href="/liga" className="so-link">{hasLeague ? 'Ranking' : 'Crear'}</Link>
+          <h2>{leagueName ?? 'Tus amigos'}</h2>
+          <Link href="/liga" className="so-link">{hasLeague ? 'Invitar' : 'Crear grupo'}</Link>
         </div>
         {!hasLeague ? (
           <Link href="/liga" className="so-league">
             <span className="so-hit-ic"><Icon name="people" size={17} /></span>
-            <span><b>Tu gente de fiesta</b><small>Crea una liga con tus colegas: veréis a dónde sale cada uno y a cuánta gente conoce.</small></span>
+            <span><b>Tu grupo de fiesta</b><small>Crea un grupo con tus amigos y veréis a dónde sale cada uno.</small></span>
             <Icon name="chev" size={16} />
           </Link>
         ) : crew.length === 0 ? (
           <Link href="/liga" className="so-league">
             <span className="so-hit-ic"><Icon name="send" size={17} /></span>
-            <span><b>Invita a tus colegas</b><small>Pásales el código de tu liga.</small></span>
+            <span><b>Invita a tus amigos</b><small>Pásales el código de tu grupo.</small></span>
             <Icon name="chev" size={16} />
           </Link>
         ) : (
@@ -465,7 +462,6 @@ export function Salir({
                     <b>{c.name}</b>
                     <small>{f ? <>Va a <em>{f.venue}</em></> : nextOf(c.id) ?? `Sin plan ${phrase}`}</small>
                   </span>
-                  <span className="so-crew-n" title="Personas que ha conocido este mes"><b>{c.points}</b><small>{c.points === 1 ? 'conocida' : 'conocidas'}</small></span>
                 </button>
               </li>
             ))}
@@ -493,6 +489,7 @@ export function Salir({
           onShare={() => share(openSpot)}
           crush={crush.filter((c) => c.venue_id === openSpot.id)}
           onPerson={setPerson}
+          likes={likes}
           err={err}
           onClose={() => { setOpen(null); }}
         />
@@ -538,6 +535,7 @@ export function Salir({
       {person && (
         <PersonSheet
           p={person}
+          like={person.id && person.id in likes ? { liked: true, mutual: likes[person.id] } : { liked: false, mutual: false }}
           venue={openSpot?.name ?? ''}
           onStory={() => {
             const p = person;
@@ -569,11 +567,11 @@ function VisPick({ value, onChange }: { value: Vis; onChange: (v: Vis) => void }
 
 /** Ficha de un sitio: la fiesta de esa noche, estados desde allí, quién va y apuntarse. */
 function VenueSheet({
-  spot, row, party, night, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, err, onClose,
+  spot, row, party, night, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, likes, err, onClose,
 }: {
   spot: Spot; row: NightRow | null; party: Party | null; night: string; stories: FeedItem[]; onStory: (w: Who) => void; phrase: string; mine: boolean; otherPlan: string | null;
   vis: Vis; onVis: (v: Vis) => void; pending: boolean; friends: Friend[]; crush: Crush[]; onGo: () => void; onDrop: () => void; onShare: () => void;
-  onPerson: (p: Person) => void; err: string; onClose: () => void;
+  onPerson: (p: Person) => void; likes: Record<string, boolean>; err: string; onClose: () => void;
 }) {
   const [more, setMore] = useState(false);
   const n = row?.people ?? 0;
@@ -637,7 +635,7 @@ function VenueSheet({
                 <li key={p.id ?? p.handle ?? k}>
                   <button type="button" onClick={() => onPerson(p)}>
                     <span className={`vs-pav${p.st ? ' st' : ''}`}><Avatar name={p.name} photoUrl={p.photo} /></span>
-                    <span className="vs-who-t"><b>{p.name}</b>{mates.has(p.id ?? '') ? <small>Tu liga</small> : p.st ? <small>Ha subido estados</small> : null}</span>
+                    <span className="vs-who-t"><b>{p.name}{p.id && likes[p.id] && <> <MatchMark size={11} /></>}</b>{mates.has(p.id ?? '') ? <small>Tu liga</small> : p.st ? <small>Ha subido estados</small> : null}</span>
                   </button>
                 </li>
               ))}
@@ -665,7 +663,7 @@ function VenueSheet({
           {mine
             ? <button type="button" className="btn ghost" onClick={onDrop} disabled={pending}>Ya no voy</button>
             : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>Me apunto</button>}
-          {spot.tickets_url && <a className="btn vs-buy" href={tix(spot.id, night)} target="_blank" rel="noopener sponsored">Comprar entradas</a>}
+          {spot.tickets_url && <a className="btn vs-buy" href={spot.tickets_url} target="_blank" rel="noopener sponsored">Comprar entradas</a>}
         </div>
         <div className="vs-acts sec">
           <a className="btn sec" href={directions(spot)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} />Cómo llegar</a>
@@ -699,7 +697,7 @@ function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise
 }
 
 /** Tocar a alguien de la lista: ver sus estados, bloquearle o denunciarle. */
-function PersonSheet({ p, venue, onStory, onClose }: { p: Person; venue: string; onStory: () => void; onClose: () => void }) {
+function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { liked: boolean; mutual: boolean }; venue: string; onStory: () => void; onClose: () => void }) {
   const [mode, setMode] = useState<'menu' | 'report' | 'done'>('menu');
   const [why, setWhy] = useState('');
   const [msg, setMsg] = useState('');
@@ -710,6 +708,9 @@ function PersonSheet({ p, venue, onStory, onClose }: { p: Person; venue: string;
         <Avatar name={p.name} photoUrl={p.photo} size="lg" />
         <small>Va a {venue}</small>
       </div>
+      {p.id && mode === 'menu' && (like.mutual
+        ? <p className="vs-crush"><MatchMark /> <span>Es mutuo: os gustáis. Solo lo sabéis vosotros.</span></p>
+        : <LikeButton otherId={p.id} name={p.name} photo={p.photo} initial={like} />)}
       {mode === 'done' ? (
         <p className="notice" role="status">{msg}</p>
       ) : mode === 'report' ? (

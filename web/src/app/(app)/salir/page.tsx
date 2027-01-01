@@ -4,7 +4,7 @@ import { localDate } from '@/lib/contacts';
 import { GC_SEED, LPA_CENTER, LPA_KM, zoneOf } from '@/lib/gc';
 import { addDays, defaultNight } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
-import { claimReferral } from '@/lib/rrpp';
+import { myLikes } from '@/lib/likes';
 import type { FeedItem } from '@/components/Stories';
 import type { Vis } from './actions';
 import { Salir, type Crew, type Crush, type Party, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
@@ -22,7 +22,6 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
   const until = addDays(today, 6);
   const night = sp.n && /^\d{4}-\d{2}-\d{2}$/.test(sp.n) && sp.n >= today && sp.n <= until ? sp.n : defaultNight(today);
   const supabase = await createClient();
-  await claimReferral(me.id);
 
   const [venues, week, mine, friends, leagues, tonight, feed, crush, nights] = await Promise.all([
     supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo,tickets_url,tags').limit(2000)
@@ -57,6 +56,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
     if (!prev || prev.points < r.points) crewMap.set(r.profile_id, { id: r.profile_id, name: (r.display_name || r.handle).split(' ')[0], photo: r.photo_url, points: r.points });
   }
   const crew = [...crewMap.values()];
+  const likes = Object.fromEntries([...(await myLikes(supabase).catch(() => new Map<string, { mutual: boolean }>())).entries()].map(([k, v]) => [k, v.mutual]));
 
   const myPlans: MyPlan[] = ((mine.error ? [] : mine.data ?? []) as unknown as PlanRow[])
     .filter((p) => p.venue)
@@ -74,6 +74,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       hasLeague={lgs.length > 0}
       leagueName={lgs.length === 1 ? lgs[0].name : null}
       crew={crew}
+      likes={likes}
       parties={(nights.error ? [] : nights.data ?? []) as Party[]}
       initialNight={{ night, rows: ((tonight.error ? [] : tonight.data ?? []) as NightRow[]).filter((r) => inLpa.has(r.venue_id)), crush: (crush.error ? [] : crush.data ?? []) as Crush[] }}
       feed={(feed.error ? [] : feed.data ?? []) as FeedItem[]}

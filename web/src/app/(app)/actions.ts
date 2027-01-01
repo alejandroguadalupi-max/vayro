@@ -172,7 +172,7 @@ export async function setLike(other: string, on: boolean): Promise<LikeState> {
     return {
       liked: false,
       mutual: false,
-      error: error.message.includes('rate_limited') ? 'Has dado muchos ❤️ hoy. Vuelve mañana.' : error.message.includes('not_connected') ? 'Solo puedes darle ❤️ a gente que tienes guardada.' : 'No se pudo guardar. Inténtalo de nuevo.',
+      error: error.message.includes('rate_limited') ? 'Has dado muchos me gusta hoy. Vuelve mañana.' : error.message.includes('not_connected') ? 'Solo puedes darle me gusta a quien ves en Salir o tienes guardado.' : 'No se pudo guardar. Inténtalo de nuevo.',
     };
   }
   revalidatePath('/contactos');

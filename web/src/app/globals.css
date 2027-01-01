@@ -2390,27 +2390,3 @@ b.cname-t{font-size:20px;font-family:var(--ft)}
 .so-mine-t b{color:var(--ink);font-size:15px}
 .so-top-tix{flex:none;font-size:12px;font-weight:600;padding:5px 11px;border-radius:99px;background:var(--ink);color:var(--on-ink)}
 
-/* ---- Panel RRPP ---- */
-.rp-h small{color:var(--mute);font-size:12.5px}
-.rp-h h1{margin:2px 0 16px}
-.rp-link{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:16px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.rp-link>span:first-child{flex:1;display:grid;min-width:0}
-.rp-link small{color:var(--mute);font-size:12px}
-.rp-link b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rp-link-go{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;background:var(--ink);color:var(--on-ink);font-size:13px;font-weight:600;flex:none}
-.rp-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
-.rp-kpis div{display:grid;gap:2px;padding:14px;border-radius:14px;background:var(--surface2)}
-.rp-kpis b{font-size:24px;font-variant-numeric:tabular-nums}
-.rp-kpis small{font-size:11.5px;color:var(--mute);line-height:1.3}
-.rp-sec{margin-top:26px}
-.rp-sec h2{font-size:16px;margin:0 0 10px}
-.rp-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.rp-list li{display:flex;gap:12px;align-items:baseline}
-.rp-day{flex:none;width:64px;font-size:13px;color:var(--mute);text-transform:capitalize}
-.rp-vs{display:flex;flex-wrap:wrap;gap:6px}
-.rp-vs span{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid var(--line2)}
-.rp-bars{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.rp-bars li{display:grid;grid-template-columns:120px 1fr 34px;align-items:center;gap:10px;font-size:13.5px}
-.rp-bars li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rp-bars i{display:block;height:8px;border-radius:99px;background:var(--ink)}
-.rp-bars b{text-align:right;font-variant-numeric:tabular-nums}
