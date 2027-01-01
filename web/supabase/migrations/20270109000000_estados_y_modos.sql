@@ -20,7 +20,7 @@ alter table public.venues add column if not exists tickets_url text not null def
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'venues_tickets_url_check') then
-    alter table public.venues add constraint venues_tickets_url_check check (tickets_url = '' or tickets_url ~ '^https://[^\s]{4,400}$');
+    alter table public.venues add constraint venues_tickets_url_check check (tickets_url = '' or (tickets_url ~ '^https://[^[:space:]]+$' and char_length(tickets_url) <= 400));
   end if;
 end $$;
 
