@@ -2536,3 +2536,39 @@ b.cname-t{font-size:20px;font-family:var(--ft)}
 .gn-t b{font-size:14.5px}
 .gn-t small{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gn-t em{font-style:normal;color:var(--ink);font-weight:500}
+
+/* ---- Tu plan, coincidencias ---- */
+.so .so-search{margin-top:4px}
+.plan{position:relative;margin-top:14px;padding:1.5px;border-radius:22px;background:var(--grad)}
+.plan>*{position:relative}
+.plan::before{content:'';position:absolute;inset:1.5px;border-radius:20.5px;background:radial-gradient(120% 100% at 0% 0%,color-mix(in srgb,#DD2A7B 22%,#0b0b0b),#0b0b0b 60%)}
+.plan-main{display:grid;gap:4px;width:100%;padding:16px 18px 12px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.plan-main small{font-size:12.5px;color:var(--soft);letter-spacing:.01em}
+.plan-main b{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.plan-who{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--soft)}
+.plan-faces{display:flex}
+.plan-faces .av{width:24px;height:24px;font-size:9px;box-shadow:0 0 0 2px #0b0b0b}
+.plan-faces .av+.av{margin-left:-8px}
+.plan-acts{display:flex;align-items:center;gap:6px;padding:0 12px 14px 18px}
+.plan-tix{display:inline-flex;align-items:center;height:36px;padding:0 18px;border-radius:99px;background:#fff;color:#000;font-weight:700;font-size:14px;text-decoration:none}
+.plan-ib{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer}
+.plan-ib:last-child{margin-left:auto}
+
+.mt{margin-top:18px}
+.mt-k{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--soft)}
+.mt-row{list-style:none;margin:0;padding:0 0 2px;display:flex;gap:16px;overflow-x:auto;scrollbar-width:none}
+.mt-row button{display:grid;justify-items:center;gap:3px;width:68px;border:0;background:none;padding:0;color:var(--ink);font:inherit;cursor:pointer}
+.mt-av{position:relative;padding:2.5px;border-radius:50%;background:var(--ring,var(--grad))}
+.mt-av .av{width:58px;height:58px;font-size:18px;display:grid;box-shadow:0 0 0 2.5px var(--bg)}
+.mt-av i{position:absolute;right:-4px;bottom:-2px;display:grid;place-items:center;height:20px;padding:0 4px;border-radius:99px;background:var(--bg);box-shadow:0 0 0 1px var(--line2)}
+.mt-row b{font-size:12.5px;font-weight:600;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-row small{font-size:11px;color:var(--mute);max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-row small.on{color:var(--acc-ink)}
+
+.vs-match{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 8px;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,#DD2A7B 18%,transparent),color-mix(in srgb,#8134AF 14%,transparent));font-size:13.5px;align-self:flex-start;width:fit-content;max-width:100%}
+.vs-match-av{display:flex;flex:none}
+.vs-match-av .av{width:26px;height:26px;font-size:10px;box-shadow:0 0 0 2px var(--surface)}
+.vs-match-av .av+.av{margin-left:-8px}
+.vs-match>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-match svg{flex:none}
+.so-days button:disabled{opacity:.4}

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { requireProfile } from '@/lib/dal';
 import { localDate } from '@/lib/contacts';
 import { GC_SEED, LPA_CENTER, LPA_KM, zoneOf } from '@/lib/gc';
-import { addDays, defaultNight } from '@/lib/plans';
+import { partyNights, pickParty } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
 import { myLikes } from '@/lib/likes';
 import type { FeedItem } from '@/components/Stories';
@@ -19,16 +19,19 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
   const me = await requireProfile('/salir');
   const sp = await searchParams;
   const today = localDate(me.timezone);
-  const until = addDays(today, 6);
-  const night = sp.n && /^\d{4}-\d{2}-\d{2}$/.test(sp.n) && sp.n >= today && sp.n <= until ? sp.n : defaultNight(today);
+  // Solo jueves, viernes y sábado de esta semana.
+  const thisWeek = partyNights(today);
+  const from = thisWeek[0];
+  const until = thisWeek[2];
+  const night = sp.n && /^\d{4}-\d{2}-\d{2}$/.test(sp.n) && thisWeek.includes(sp.n) ? sp.n : pickParty(today);
   const supabase = await createClient();
 
   const [venues, week, mine, friends, leagues, tonight, feed, crush, nights] = await Promise.all([
     supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo,tickets_url,tags').limit(2000)
       .then((r) => (r.error ? supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo').limit(2000) : r)),
-    supabase.rpc('island_nights', { p_from: today, p_to: until }),
-    supabase.from('plans').select('night,visibility,venue:venues(id,name,lat,lng)').gte('night', today).lte('night', until),
-    supabase.rpc('friends_week', { p_from: today, p_to: until }),
+    supabase.rpc('island_nights', { p_from: from, p_to: until }),
+    supabase.from('plans').select('night,visibility,venue:venues(id,name,lat,lng)').gte('night', from).lte('night', until),
+    supabase.rpc('friends_week', { p_from: from, p_to: until }),
     supabase.rpc('my_leagues'),
     supabase.rpc('night_venues', { p_night: night, p_lat: LPA_CENTER.lat, p_lng: LPA_CENTER.lng, p_km: LPA_KM }),
     supabase.rpc('status_feed'),

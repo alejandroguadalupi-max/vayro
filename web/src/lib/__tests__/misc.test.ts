@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dayDiff, localDate, matchesQuery, parseLink, relativeDay, type ContactRow } from '@/lib/contacts';
 import { handleProblem, normalizeHandle } from '@/lib/handle';
 import { safeNext } from '@/lib/next-path';
-import { partyNights } from '@/lib/plans';
+import { partyNights, pickParty } from '@/lib/plans';
 import { ipHash, signTapToken, verifyTapToken } from '@/lib/tokens';
 import { vcardFromContact, vcardFromPublic } from '@/lib/vcard';
 import { DEFAULT_VISIBILITY, toPublic, type ProfileRow } from '@/lib/profile';
@@ -101,9 +101,15 @@ describe('vCard', () => {
 });
 
 describe('partyNights', () => {
-  it('da jueves, viernes y sábado', () => {
+  it('da jueves, viernes y sábado de esta semana, sin mezclar semanas', () => {
     expect(partyNights('2027-01-04')).toEqual(['2027-01-07', '2027-01-08', '2027-01-09']); // lunes
-    expect(partyNights('2027-01-09')).toEqual(['2027-01-09', '2027-01-14', '2027-01-15']); // sábado
-    expect(partyNights('2027-01-01')).toEqual(['2027-01-01', '2027-01-02', '2027-01-07']); // viernes
+    expect(partyNights('2027-01-09')).toEqual(['2027-01-07', '2027-01-08', '2027-01-09']); // sábado
+    expect(partyNights('2027-01-10')).toEqual(['2027-01-07', '2027-01-08', '2027-01-09']); // domingo
+    expect(partyNights('2027-01-11')).toEqual(['2027-01-14', '2027-01-15', '2027-01-16']); // lunes siguiente
+  });
+  it('abre hoy si es de fiesta, si no la próxima, y el domingo la de ayer', () => {
+    expect(pickParty('2027-01-05')).toBe('2027-01-07');
+    expect(pickParty('2027-01-08')).toBe('2027-01-08');
+    expect(pickParty('2027-01-10')).toBe('2027-01-09');
   });
 });

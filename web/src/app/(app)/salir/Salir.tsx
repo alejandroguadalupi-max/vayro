@@ -9,7 +9,7 @@ import { Sheet } from '@/components/Sheet';
 import { StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import { directions, LPA_CENTER, LPA_KM } from '@/lib/gc';
 import { norm, type Venue } from '@/lib/geo';
-import { addDays, nightChip, nightPhrase, partyLabel, partyNights } from '@/lib/plans';
+import { nightChip, nightPhrase, partyLabel, partyNights } from '@/lib/plans';
 import { WhoList } from './WhoList';
 import { createClient } from '@/lib/supabase/client';
 import { acceptConsent, blockPerson, clearPlan, reportPerson, savePlan, setPlanVisibility, type Vis } from './actions';
@@ -107,9 +107,9 @@ export function Salir({
     if (!cr.error) setCrushes((c) => ({ ...c, [night]: (cr.data ?? []) as Crush[] }));
   }, []);
   const loadWeek = useCallback(async () => {
-    const { data, error } = await db().rpc('island_nights', { p_from: today, p_to: addDays(today, 6) });
+    const { data, error } = await db().rpc('island_nights', { p_from: days[0], p_to: days[2] });
     if (!error) setWeekRows((data ?? []) as WeekRow[]);
-  }, [today]);
+  }, [days]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -303,11 +303,6 @@ export function Salir({
 
   return (
     <div className="wrap page salir so">
-      <header className="so-h">
-        <h1>Salir</h1>
-        <span className="so-where"><Icon name="pin" size={13} /> Las Palmas</span>
-      </header>
-
       <div className="so-search">
         <Icon name="search" size={17} />
         <input
@@ -359,34 +354,48 @@ export function Salir({
       </div>
 
 
-      {my && (
-        <div className="so-mine">
-          <button type="button" className="so-mine-t" onClick={() => setOpen(my.venue.id)}>
-            {sel === today ? 'Hoy' : `El ${partyLabel(sel, today).day.toLowerCase()}`} vas a <b>{my.venue.name}</b>
-          </button>
-          {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={byId.get(my.venue.id)!.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
-          <button type="button" className="so-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
-          <button type="button" className="so-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
-        </div>
-      )}
+      {my && (() => {
+        const r = rowOf.get(my.venue.id);
+        const faces = r?.names.slice(0, 4) ?? [];
+        const n = r?.people ?? 1;
+        const mates = friendsTonight.filter((f) => f.venue_id === my.venue.id).length;
+        const tix = byId.get(my.venue.id)?.tickets_url;
+        return (
+          <div className="plan">
+            <button type="button" className="plan-main" onClick={() => setOpen(my.venue.id)}>
+              <small>{sel === today ? 'Esta noche vas a' : `El ${partyLabel(sel, today).day.toLowerCase()} vas a`}</small>
+              <b>{my.venue.name}</b>
+              <span className="plan-who">
+                {faces.length > 0 && <span className="plan-faces" aria-hidden>{faces.map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />)}</span>}
+                <span>{n === 1 ? 'De momento solo tú' : `Vas con ${n - 1} ${n - 1 === 1 ? 'persona más' : 'personas más'}`}{mates ? ` · ${mates} de tu grupo` : ''}</span>
+              </span>
+            </button>
+            <div className="plan-acts">
+              {tix && <a className="plan-tix" href={tix} target="_blank" rel="noopener sponsored">Entradas</a>}
+              <button type="button" className="plan-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
+              <button type="button" className="plan-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
+            </div>
+          </div>
+        );
+      })()}
       {err && <p className="plerr" role="alert">{err}</p>}
       {!ready && <p className="plerr soft">Falta un paso en la base de datos para activar los planes.</p>}
 
       {crush.length > 0 && (
-        <ul className="so-crush">
-          {crush.map((c) => (
-            <li key={c.profile_id}>
-              <button type="button" onClick={() => setOpen(c.venue_id)}>
-                <span className="so-crush-av"><Avatar name={c.name} photoUrl={c.photo_url} /></span>
-                <span className="so-crush-t">
-                  <span><b>{c.name}</b> {c.together ? 'también va a' : 'va a'} <b>{c.venue}</b></span>
-                  <small>Es mutuo · solo lo sabéis vosotros</small>
-                </span>
-                <MatchMark />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <section className="mt" aria-label="Os gustáis">
+          <p className="mt-k"><MatchMark size={12} /> Os gustáis y salen {phrase}</p>
+          <ul className="mt-row">
+            {crush.map((c) => (
+              <li key={c.profile_id}>
+                <button type="button" onClick={() => setOpen(c.venue_id)}>
+                  <span className="mt-av"><Avatar name={c.name} photoUrl={c.photo_url} /><i><MatchMark size={10} /></i></span>
+                  <b>{c.name}</b>
+                  <small className={c.together ? 'on' : ''}>{c.together ? 'Va contigo' : c.venue}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="so-sec">
@@ -599,7 +608,13 @@ function VenueSheet({
           {stories.length > 0 && <span><b>{stories.length}</b> con estados</span>}
         </div>
 
-        {crush.map((c) => <p key={c.profile_id} className="vs-crush"><MatchMark /> <span><b>{c.name}</b> también va. Es mutuo.</span></p>)}
+        {crush.length > 0 && (
+          <div className="vs-match">
+            <span className="vs-match-av">{crush.slice(0, 3).map((c) => <Avatar key={c.profile_id} name={c.name} photoUrl={c.photo_url} />)}</span>
+            <span><b>{crush.map((c) => c.name).join(', ')}</b> {crush.length === 1 ? 'también va' : 'también van'}</span>
+            <MatchMark size={13} />
+          </div>
+        )}
 
         {stories.length > 0 && (
           <div className="vs-block">
