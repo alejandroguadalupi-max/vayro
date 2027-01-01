@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Crea tu perfil' };
 
 export default async function OnboardingPage() {
   await requireUserId('/onboarding');
-  if (await getMyProfile()) redirect('/panel');
+  if (await getMyProfile()) redirect('/salir');
   const email = (await getUserEmail()) ?? '';
   const suggested = email.split('@')[0].toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 24);
   return (

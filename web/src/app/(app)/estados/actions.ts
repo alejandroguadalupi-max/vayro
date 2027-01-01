@@ -20,7 +20,12 @@ export async function postStatus(_p: StatusState, fd: FormData): Promise<StatusS
   const caption = String(fd.get('caption') ?? '').trim().replace(/\s+/g, ' ').slice(0, 120);
   const venue = String(fd.get('venue') ?? '').slice(0, 60);
   const supabase = await createClient();
-  let venueId: string | null = null;
+  // Solo la noche que sales: antes de las 8 de la mañana cuenta como la noche de ayer.
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: me.timezone || 'Atlantic/Canary', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  const night = localDate(me.timezone || 'Atlantic/Canary', hour < 8 ? -1 : 0);
+  const { data: plan } = await supabase.from('plans').select('venue_id').eq('profile_id', me.id).eq('night', night).maybeSingle();
+  if (!plan) return { error: 'Los estados son para la noche que sales. Apúntate en Salir a dónde vas y podrás subirlos.' };
+  let venueId: string | null = (plan.venue_id as string | null) ?? null;
   if (venue) {
     const { data } = await supabase.from('venues').select('id').eq('id', venue).maybeSingle();
     venueId = (data?.id as string | undefined) ?? null;
@@ -33,9 +38,6 @@ export async function postStatus(_p: StatusState, fd: FormData): Promise<StatusS
   if ((count ?? 0) >= 30) return { error: 'Ya has subido 30 estados hoy.' };
   const up = await uploadPhoto('statuses', me.id, photo);
   if (up.error || !up.path) return { error: up.error ?? 'No se pudo subir la foto.' };
-  // Antes de las 8 de la mañana, la foto es de la noche de ayer.
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: me.timezone || 'Atlantic/Canary', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
-  const night = localDate(me.timezone || 'Atlantic/Canary', hour < 8 ? -1 : 0);
   const { error } = await admin.from('statuses').insert({ profile_id: me.id, photo_path: up.path, venue_id: venueId, caption, night });
   if (error) {
     await removePhotos('statuses', [up.path]);

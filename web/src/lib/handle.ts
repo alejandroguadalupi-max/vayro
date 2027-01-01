@@ -2,7 +2,7 @@
 export const HANDLE_RE = /^[a-z0-9._]{3,24}$/;
 
 export const RESERVED = new Set([
-  'admin', 'api', 'app', 'auth', 'ayuda', 'blog', 'c', 'q', 'u', 'help', 'login', 'logout', 'panel', 'perfil',
+  'admin', 'api', 'app', 'auth', 'ayuda', 'blog', 'c', 'q', 'r', 't', 'u', 'rrpp', 'help', 'login', 'logout', 'panel', 'perfil',
   'privacidad', 'precios', 'root', 'soporte', 'support', 'tap', 'tapcase', 'www', 'null', 'undefined',
   'apple', 'instagram', 'tiktok', 'linkedin', 'google', 'spotify', 'youtube',
 ]);

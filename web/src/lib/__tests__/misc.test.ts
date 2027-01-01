@@ -28,10 +28,10 @@ describe('handle', () => {
 describe('safeNext', () => {
   it('solo rutas internas', () => {
     expect(safeNext('/@alex')).toBe('/@alex');
-    expect(safeNext('//evil.com')).toBe('/panel');
-    expect(safeNext('https://evil.com')).toBe('/panel');
-    expect(safeNext('/\\evil.com')).toBe('/panel');
-    expect(safeNext(undefined)).toBe('/panel');
+    expect(safeNext('//evil.com')).toBe('/salir');
+    expect(safeNext('https://evil.com')).toBe('/salir');
+    expect(safeNext('/\\evil.com')).toBe('/salir');
+    expect(safeNext(undefined)).toBe('/salir');
   });
 });
 

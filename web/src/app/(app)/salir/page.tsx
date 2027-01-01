@@ -4,6 +4,7 @@ import { localDate } from '@/lib/contacts';
 import { GC_SEED, LPA_CENTER, LPA_KM, zoneOf } from '@/lib/gc';
 import { addDays, defaultNight } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
+import { claimReferral } from '@/lib/rrpp';
 import type { FeedItem } from '@/components/Stories';
 import type { Vis } from './actions';
 import { Salir, type Crew, type Crush, type Party, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
@@ -21,6 +22,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
   const until = addDays(today, 6);
   const night = sp.n && /^\d{4}-\d{2}-\d{2}$/.test(sp.n) && sp.n >= today && sp.n <= until ? sp.n : defaultNight(today);
   const supabase = await createClient();
+  await claimReferral(me.id);
 
   const [venues, week, mine, friends, leagues, tonight, feed, crush, nights] = await Promise.all([
     supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo,tickets_url,tags').limit(2000)

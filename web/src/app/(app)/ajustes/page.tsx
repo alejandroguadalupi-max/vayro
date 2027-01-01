@@ -22,6 +22,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const supabase = await createClient();
   const { data: blks } = await supabase.from('blocks').select('id,label,created_at').order('created_at', { ascending: false });
   const blocks = (blks ?? []) as Block[];
+  const { data: rp } = await supabase.from('promoters').select('id').eq('profile_id', me.id).maybeSingle();
 
   return (
     <div className="wrap page">
@@ -39,6 +40,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Link href={`/@${me.handle}`}><Icon name="card" /><span>Cómo me ven</span></Link>
         <Link href="/qr"><Icon name="qr" /><span>Mi tarjeta</span></Link>
         <Link href="/recuerdos"><Icon name="image" /><span>Fotos juntos</span></Link>
+        <Link href="/panel"><Icon name="cal" /><span>Mi calendario</span></Link>
+        {rp && <Link href="/rrpp"><Icon name="brief" /><span>Panel RRPP</span></Link>}
       </div>
       {reset && <p className="notice" style={{ marginBottom: 16 }}>Has entrado con un código. Crea tu contraseña nueva en «Contraseña».</p>}
       <div className="grid2" style={{ alignItems: 'start' }}>

@@ -66,6 +66,9 @@ function partyFor(parties: Party[], venue: string, night: string): Party | null 
   return parties.find((p) => p.venue_id === venue && p.night === night) ?? parties.find((p) => p.venue_id === venue && !p.night && p.weekday === wd) ?? null;
 }
 
+/** El botón de entradas pasa por el servidor: apunta el clic y te lleva al enlace de tu RRPP. */
+const tix = (venue: string, night: string) => `/t/${encodeURIComponent(venue)}?n=${night}`;
+
 /** Resalta lo que has escrito dentro del nombre. */
 function Hl({ text, q }: { text: string; q: string }) {
   const i = norm(text).indexOf(norm(q));
@@ -369,7 +372,7 @@ export function Salir({
           <button type="button" className="so-mine-t" onClick={() => setOpen(my.venue.id)}>
             {sel === today ? 'Hoy' : nightChip(sel, today)} vas a <b>{my.venue.name}</b>
           </button>
-          {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={byId.get(my.venue.id)!.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
+          {byId.get(my.venue.id)?.tickets_url && <a className="so-mine-tix" href={tix(my.venue.id, sel)} target="_blank" rel="noopener sponsored">Entradas</a>}
           <button type="button" className="so-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
           <button type="button" className="so-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
         </div>
@@ -662,7 +665,7 @@ function VenueSheet({
           {mine
             ? <button type="button" className="btn ghost" onClick={onDrop} disabled={pending}>Ya no voy</button>
             : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>Me apunto</button>}
-          {spot.tickets_url && <a className="btn vs-buy" href={spot.tickets_url} target="_blank" rel="noopener sponsored">Comprar entradas</a>}
+          {spot.tickets_url && <a className="btn vs-buy" href={tix(spot.id, night)} target="_blank" rel="noopener sponsored">Comprar entradas</a>}
         </div>
         <div className="vs-acts sec">
           <a className="btn sec" href={directions(spot)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} />Cómo llegar</a>

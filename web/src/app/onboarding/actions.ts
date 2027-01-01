@@ -58,7 +58,7 @@ export async function createProfile(_prev: OnboardingState, fd: FormData): Promi
   });
   if (error) {
     if (error.code === '23505' && /handle/.test(error.message)) return { error: `@${d.handle} ya está cogido. Prueba otro.`, field: 'handle', values };
-    if (error.code === '23505') redirect('/panel'); // el perfil ya existía
+    if (error.code === '23505') redirect('/salir'); // el perfil ya existía
     if (/handle_reserved|handle_recently_used/.test(error.message)) return { error: `@${d.handle} no está disponible.`, field: 'handle', values };
     return { error: 'No se pudo crear tu perfil. Inténtalo de nuevo.', values };
   }
@@ -66,5 +66,5 @@ export async function createProfile(_prev: OnboardingState, fd: FormData): Promi
   const jar = await cookies();
   const next = safeNext(jar.get(NEXT_COOKIE)?.value);
   jar.delete(NEXT_COOKIE);
-  redirect(next === '/onboarding' ? '/panel' : next);
+  redirect(next === '/onboarding' ? '/salir' : next);
 }

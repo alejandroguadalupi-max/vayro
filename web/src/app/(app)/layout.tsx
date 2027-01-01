@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ModeTheme view={view} />
       <header className="top">
         <div className="wrap">
-          <Logo href="/panel" />
+          <Logo href={view === 'night' ? '/salir' : '/panel'} />
           <NavLinks view={view} />
           <span className="grow" />
           {profile.paused ? (
