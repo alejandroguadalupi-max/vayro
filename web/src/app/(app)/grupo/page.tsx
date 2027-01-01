@@ -11,7 +11,9 @@ import { signedUrls } from '@/lib/uploads';
 import { syncOuting } from '@/lib/outing';
 import { groupFeed, type Post } from './actions';
 import { LeagueForms, LeaveGroup, ShareLeague } from './Forms';
-import { GroupNight, type GState, type Member } from './GroupNight';
+import { GroupNight, type GState, type Member, type MvpRow } from './GroupNight';
+import { Summaries } from './NightStory';
+import { purgeExpiredNights } from '@/lib/group-purge';
 
 export const metadata: Metadata = { title: 'Tu grupo' };
 
@@ -23,7 +25,8 @@ function partyToday(tz: string) {
   return localDate(tz, 0, new Date(Date.now() - 8 * 3600_000));
 }
 
-const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\./g, '');
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', timeZone: 'UTC' });
 
 export default async function GroupPage({ searchParams }: { searchParams: Promise<{ g?: string; codigo?: string; unirse?: string; n?: string; foto?: string }> }) {
   const me = await requireProfile('/grupo');
@@ -50,19 +53,22 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
     );
   }
 
+  // Lo que tiene más de 48 horas desde que acabó la noche, fuera.
+  await purgeExpiredNights(addDays(today, -2));
   const memRes = await supabase.rpc('group_memories', { p_league: current.id });
   const mems = (memRes.error ? [] : memRes.data ?? []) as Mem[];
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(sp.n ?? '') ? sp.n! : null;
   const night = asked && (week.includes(asked) || mems.some((m) => m.night === asked)) ? asked : pickParty(today);
   const memory = night < today || !week.includes(night);
-  const open = night >= addDays(today, -3);
+  const open = night >= addDays(today, -2);
 
-  const [rows, st, posts, vs, plan] = await Promise.all([
+  const [rows, st, posts, vs, plan, mv] = await Promise.all([
     supabase.rpc('group_night', { p_league: current.id, p_night: night }),
     supabase.rpc('group_state', { p_league: current.id, p_night: night }),
     groupFeed(current.id, night, null),
     supabase.from('venues').select('id,name').eq('zone', 'lpa').order('name').limit(600),
     supabase.from('plans').select('venue_id').eq('profile_id', me.id).eq('night', night).maybeSingle(),
+    night < today ? supabase.rpc('group_mvp_results', { p_league: current.id, p_night: night }) : Promise.resolve({ data: [], error: null }),
   ]);
   let members = (rows.error ? [] : rows.data ?? []) as Member[];
   // Si te apuntaste en Salir antes de que estuvieran conectados, aparece también aquí.
@@ -74,7 +80,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
   }
   const state = ((st.data ?? [])[0] as GState | undefined) ?? { joined: false, moment_at: null, moment_open: false };
   const venues = (vs.data ?? []) as { id: string; name: string }[];
-  const past = mems.filter((m) => m.night < today);
+  const past = mems.filter((m) => m.night < today && m.photos > 0);
   const covers = await signedUrls('grupo', past.map((m) => m.cover).filter((c): c is string => !!c));
 
   return (
@@ -96,6 +102,8 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
+      <Summaries league={current.id} tz={me.timezone} items={past.map((m) => ({ night: m.night, label: cap(dayName(m.night)), cover: m.cover ? covers.get(m.cover) ?? null : null, photos: m.photos, people: m.people }))} />
+
       <GroupNight
         key={`${current.id}:${night}`}
         league={current.id}
@@ -112,31 +120,9 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         posts={(posts ?? []) as Post[]}
         venues={venues}
         myPlan={planVenue}
+        mvp={(mv.error ? [] : mv.data ?? []) as MvpRow[]}
         focusPhoto={sp.foto === '1'}
       />
-
-      {past.length > 0 && (
-        <section className="grp-mem" aria-label="Recuerdos">
-          <h2>Recuerdos</h2>
-          <ul>
-            {past.map((m) => {
-              const src = m.cover ? covers.get(m.cover) : null;
-              return (
-                <li key={m.night}>
-                  <Link href={`/grupo?g=${current.code}&n=${m.night}`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {src ? <img src={src} alt="" loading="lazy" /> : <span className="grp-mem-ph"><Icon name="image" size={22} /></span>}
-                    <span className="grp-mem-t">
-                      <b>{short(m.night)}</b>
-                      <small>{m.photos ? `${m.photos} ${m.photos === 1 ? 'foto' : 'fotos'}` : m.venues ?? `${m.people} salisteis`}</small>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
 
       <details className="grp-more">
         <summary>Crear otro grupo o unirme a otro</summary>

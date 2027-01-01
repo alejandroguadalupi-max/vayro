@@ -60,6 +60,8 @@ export async function groupVote(league: string, night: string, venue: string | n
   if (data !== 'ok') return { ok: false, error: data === 'date' ? 'Esa noche ya pasó.' : 'No se pudo guardar.' };
   // Lo mismo en Salir y en tus otros grupos.
   await syncOuting(supabase, me.id, night, venue, { plan: true });
+  // «No salgo»: que el grupo lo vea (no es lo mismo que no haber dicho nada).
+  if (!venue) await supabase.rpc('group_decline', { p_night: night }).then(() => undefined, () => undefined);
   revalidatePath('/grupo');
   revalidatePath('/salir');
   return { ok: true };
@@ -129,5 +131,17 @@ export async function groupDelete(id: string): Promise<{ ok: boolean }> {
   const { data, error } = await supabase.rpc('group_post_delete', { p_id: id });
   if (error || data === null) return { ok: false };
   if (data) await removePhotos('grupo', [data as string]);
+  return { ok: true };
+}
+
+/** Votar al MVP de la noche (cuando ya ha acabado). candidate = null quita tu voto. */
+export async function groupMvp(league: string, night: string, candidate: string | null): Promise<{ ok: boolean; error?: string }> {
+  await requireProfile();
+  if (!isId(league) || !isDay(night) || (candidate !== null && !isId(candidate))) return { ok: false, error: 'No se pudo votar.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('group_mvp_vote', { p_league: league, p_night: night, p_candidate: candidate });
+  if (error) return { ok: false, error: 'Falta un paso en la base de datos para votar al MVP.' };
+  const MSG: Record<string, string> = { early: 'Se vota cuando acaba la noche.', date: 'La votación ya se cerró.', self: 'No puedes votarte a ti.', out: 'Solo votan los que salieron.' };
+  if (data !== 'ok') return { ok: false, error: MSG[data as string] ?? 'No se pudo votar.' };
   return { ok: true };
 }
