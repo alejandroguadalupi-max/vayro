@@ -69,7 +69,7 @@ export function PassStudio({ name, photo, tagline, handleUrl, qrSvg, initial, fa
           </span>
         )}
         <header className="pass-top">
-          <LogoMark size={16} />
+          <LogoMark size={24} />
           <span className="pass-nfc"><Contactless /></span>
         </header>
         <div className="ps-body">

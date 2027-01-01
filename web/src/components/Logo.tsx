@@ -8,7 +8,7 @@ export function LogoMark({ size = 18 }: { size?: number }) {
 export function Logo({ small, href = '/' }: { small?: boolean; href?: string }) {
   return (
     <Link className="logo" href={href} aria-label="Vayro, inicio">
-      <LogoMark size={small ? 14 : 17} />
+      <LogoMark size={small ? 22 : 28} />
     </Link>
   );
 }

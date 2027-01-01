@@ -1029,7 +1029,7 @@ header.top{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .mychar-k{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--night)}
 
 /* Logotipo (PNG como máscara: toma el color del texto) */
-.logo-mark{display:inline-block;aspect-ratio:900/119;background:currentColor;flex:none;
+.logo-mark{display:inline-block;aspect-ratio:1040/285;background:currentColor;flex:none;
   -webkit-mask:url(/logo.png) center/contain no-repeat;mask:url(/logo.png) center/contain no-repeat}
 .logo{color:var(--ink)}
 
@@ -1207,7 +1207,7 @@ header.top{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 
 /* Cabecera: logo, modo, avisos y tú. Nada más. */
 header.top .wrap{height:56px;gap:12px}
-.logo .logo-mark{height:11px!important}
+.logo .logo-mark{height:26px!important}
 .modesw{position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:3px;border-radius:99px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font:inherit;isolation:isolate;-webkit-tap-highlight-color:transparent}
 .modesw span{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 10px;font-size:12.5px;font-weight:600;color:var(--mute);border-radius:99px;transition:color .25s;z-index:1}
 .modesw span.on{color:#fff}
