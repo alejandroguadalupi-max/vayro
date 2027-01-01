@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanNotice } from '@/lib/clean';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { acceptRequestQuick } from '@/app/(app)/actions';
@@ -89,7 +90,7 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
       const skip = new Set(['chat', 'play', 'request']); // ya salen arriba con su propio formato
       for (const n of p.latest) {
         if (skip.has(n.kind) || !showable('n' + n.id, n.created_at)) continue;
-        push({ key: 'n' + n.id, kind: 'notice', title: n.title, body: n.body, href: n.href || '/avisos', name: n.title });
+        push({ key: 'n' + n.id, kind: 'notice', title: cleanNotice(n.title), body: cleanNotice(n.body ?? ''), href: n.href || '/avisos', name: n.title });
       }
       const prev = liveStore.get();
       liveStore.set({

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
+import { MatchMark } from '@/components/LikeButton';
 import { Icon } from '@/components/Icon';
 import { Submit } from '@/components/Submit';
 import { requireProfile } from '@/lib/dal';
@@ -38,7 +39,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const duo = (c: Li) => (c.linked_profile_id && duoPath.has(c.linked_profile_id) ? duoUrls.get(duoPath.get(c.linked_profile_id)!) ?? null : null);
   const heart = (c: Li) => {
     const l = c.linked_profile_id ? likes.get(c.linked_profile_id) : undefined;
-    return l ? (l.mutual ? ' 💘' : ' ❤️') : '';
+    return l ? (l.mutual ? <> <MatchMark size={12} /></> : <span className="liked-dot" aria-label="Te gusta" />) : null;
   };
   if (error) throw new Error('No se pudo cargar la agenda.');
   const all = (data ?? []) as Li[];

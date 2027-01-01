@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
+import { MatchMark } from '@/components/LikeButton';
 import { Sheet } from '@/components/Sheet';
 import { StoryRow, StoryViewer, type FeedItem, type Who } from '@/components/Stories';
 import type { Spot as MapSpot } from '@/components/GCMap';
@@ -23,7 +24,7 @@ export type Friend = { profile_id: string; name: string; photo_url: string | nul
 /** Quien va y te deja ver su nombre. `st` = ha subido estados hoy. */
 type Person = { id?: string; name: string; photo: string | null; handle: string; st?: boolean };
 export type NightRow = { venue_id: string; name: string; lat: number; lng: number; km: number; people: number; mine: boolean; names: Person[] };
-/** Alguien con quien os habéis dado ❤️ los dos y sale esa noche. */
+/** Alguien con quien es mutuo (os gustáis) y sale esa noche. */
 export type Crush = { profile_id: string; name: string; photo_url: string | null; venue_id: string; venue: string; together: boolean };
 
 const ZONE: ZoneId = 'lpa';
@@ -31,7 +32,7 @@ const ZONE: ZoneId = 'lpa';
 const VIS: { id: Vis; t: string; d: string }[] = [
   { id: 'all', t: 'Con mi nombre', d: 'Te ven con nombre y foto quienes también van a esa discoteca (y tu Liga)' },
   { id: 'friends', t: 'Solo mi Liga', d: 'Tus amigos de la Liga te ven; para los demás eres un número más' },
-  { id: 'anon', t: 'Incógnito', d: 'Solo sumas al número. Salvo coincidencia secreta: alguien con quien os hayáis dado ❤️ los dos y vaya al mismo sitio' },
+  { id: 'anon', t: 'Incógnito', d: 'Solo sumas al número. Si es mutuo con alguien y vais al mismo sitio, os veréis' },
 ];
 
 const readVis = (): Vis => {
@@ -51,8 +52,12 @@ function who(ps: Person[], hidden = 0): string {
   return `${n.slice(0, 2).join(', ')} y ${rest} más`;
 }
 
-/** Cuánto se anima una discoteca, en llamas. */
-const flames = (n: number) => (n >= 30 ? '🔥🔥🔥' : n >= 12 ? '🔥🔥' : n >= 4 ? '🔥' : '');
+/** Resalta lo que has escrito dentro del nombre. */
+function Hl({ text, q }: { text: string; q: string }) {
+  const i = norm(text).indexOf(norm(q));
+  if (!q || i < 0) return <>{text}</>;
+  return <>{text.slice(0, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+}
 
 export function Salir({
   today, start, focus, spots, week, mine, friends, hasLeague, initialNight, feed, me, consented, ready,
@@ -68,8 +73,8 @@ export function Salir({
   const [weekRows, setWeekRows] = useState(week);
   const [plans, setPlans] = useState<Record<string, { venue: Venue; vis: Vis }>>(() => Object.fromEntries(mine.map((p) => [p.night, { venue: p.venue, vis: p.vis }])));
   const [open, setOpen] = useState<string | null>(focus);
-  const [picker, setPicker] = useState(false);
   const [all, setAll] = useState(false);
+  const [q, setQ] = useState('');
   const [vis, setVis] = useState<Vis>('friends');
   const [err, setErr] = useState('');
   const [consent, setConsent] = useState(consented);
@@ -124,7 +129,6 @@ export function Salir({
   // Solo Las Palmas: lo que queda fuera no cuenta (ni en el número ni en el ranking).
   const rows = useMemo(() => cache[sel]?.filter((r) => byId.has(r.venue_id)), [cache, sel, byId]);
   const crush = crushes[sel] ?? [];
-  const tickets = useMemo(() => allSpots.filter((s) => s.tickets_url), [allSpots]);
   const rowOf = useMemo(() => new Map((rows ?? []).map((r) => [r.venue_id, r])), [rows]);
   const my = plans[sel];
   const phrase = nightPhrase(sel, today);
@@ -142,9 +146,6 @@ export function Salir({
     return { id: s.id, name: s.name, lat: s.lat, lng: s.lng, count: r?.people ?? 0, mine: my?.venue.id === s.id, hot: (r?.people ?? 0) >= 12, featured: s.featured };
   }), [allSpots, rowOf, my]);
 
-  const top = useMemo(() => [...(rows ?? [])]
-    .sort((a, b) => b.people - a.people)
-    .slice(0, 10), [rows]);
 
   const go = (venue: Venue, v: Vis = my?.vis ?? vis) => {
     // La primera vez que sales con tu nombre, lo aceptas expresamente (+18).
@@ -222,7 +223,7 @@ export function Salir({
 
   const share = async (v: Venue) => {
     const url = `${location.origin}/salir?d=${encodeURIComponent(v.id)}&n=${sel}`;
-    const text = `${Phrase} salgo por ${v.name}. ¿Te vienes? Mira quién más va en Vayro 👇`;
+    const text = `${Phrase} salgo por ${v.name}. ¿Te vienes? Mira quién más va en Vayro:`;
     try {
       if (navigator.share) await navigator.share({ title: v.name, text, url });
       else {
@@ -240,124 +241,166 @@ export function Salir({
   const friendsTonight = friendsBy.get(sel) ?? [];
   const openSpot = open ? byId.get(open) ?? null : null;
 
+  // Buscador: salen las discotecas según escribes (primero las que empiezan así, luego las que más gente tienen).
+  const hits = useMemo(() => {
+    const n = norm(q);
+    if (!n) return [];
+    const starts = (s: Spot) => (norm(s.name).startsWith(n) || norm(s.name).includes(` ${n}`) ? 0 : 1);
+    return allSpots
+      .filter((s) => norm(s.name).includes(n) || norm(s.addr).includes(n))
+      .sort((a, b) => starts(a) - starts(b) || (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || a.name.localeCompare(b.name))
+      .slice(0, 6);
+  }, [q, allSpots, rowOf]);
+  const pick = (id: string) => {
+    setQ('');
+    setOpen(id);
+  };
+  const list = useMemo(() => [...allSpots].sort((a, b) =>
+    (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || Number(!!b.tickets_url) - Number(!!a.tickets_url) || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name)),
+  [allSpots, rowOf]);
+  const shown = all ? list : list.slice(0, 8);
+
   return (
-    <div className="wrap page salir">
-      <header className="sl-h">
-        <p className="hkick"><Icon name="pin" size={14} /> Las Palmas de Gran Canaria</p>
-        <h1>¿Dónde salís?</h1>
-        <p className="sl-sub">
-          {tonightTotal > 0
-            ? <><b>{tonightTotal}</b> {tonightTotal === 1 ? 'persona sale' : 'personas salen'} {phrase}{top[0] ? <> · lo más top: <b>{top[0].name}</b></> : null}</>
-            : <>Apúntate a tu discoteca y mira quién más va {phrase}.</>}
-        </p>
+    <div className="wrap page salir so">
+      <header className="so-h">
+        <h1>Salir</h1>
+        <span className="so-where"><Icon name="pin" size={13} /> Las Palmas</span>
       </header>
 
-      <div className="pldays sl-days" role="tablist">
-        {days.map((d) => {
-          const n = totals.get(d) ?? 0;
-          return (
-            <button key={d} type="button" role="tab" aria-selected={d === sel} className={`plday${d === sel ? ' on' : ''}${plans[d] ? ' mine' : ''}`} onClick={() => { setSel(d); setErr(''); }}>
-              {nightChip(d, today)}
-              {n > 0 && <i>{n}</i>}
-            </button>
-          );
-        })}
-      </div>
-
-      {my ? (
-        <div className="plmine sl-mine">
-          <div className="plmine-r">
-            <span className="plmine-ic">🎉</span>
-            <button type="button" className="plmine-t sl-minebtn" onClick={() => setOpen(my.venue.id)}>
-              <small>Tú {phrase}</small>
-              <b>{my.venue.name}</b>
-              {rowOf.get(my.venue.id) && <small>{rowOf.get(my.venue.id)!.people} {rowOf.get(my.venue.id)!.people === 1 ? 'persona va' : 'personas van'}</small>}
-            </button>
-            <button type="button" className="plbtn" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={15} /></button>
-            <button type="button" className="plx" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={16} /></button>
-          </div>
-          <VisPick value={my.vis} onChange={changeVis} compact />
-        </div>
-      ) : (
-        <button type="button" className="plpick" onClick={() => setPicker(true)}>
-          <span className="plpick-ic"><Icon name="pin" /></span>
-          <span><b>¿A qué discoteca vas {phrase}?</b><small>Apúntate y verás quién más va</small></span>
-          <Icon name="chev" />
-        </button>
-      )}
-      {err && <p className="plerr" role="alert">{err}</p>}
-      {!ready && <p className="plerr soft">Falta un paso en la base de datos para activar los planes.</p>}
-
-      {crush.map((c) => (
-        <button key={c.profile_id} type="button" className="sl-crush" onClick={() => setOpen(c.venue_id)}>
-          <Avatar name={c.name} photoUrl={c.photo_url} />
-          <span>
-            <b>💘 {c.together ? `Coincidencia: ${c.name} también va a ${c.venue}` : `${c.name} va a ${c.venue} ${phrase}`}</b>
-            <small>Os habéis dado ❤️ los dos. {c.together ? 'Nadie más lo sabe.' : '¿Te apuntas?'}</small>
-          </span>
-        </button>
-      ))}
-
-      <StoryRow feed={feed} me={me} venues={allSpots.map((s) => ({ id: s.id, name: s.name }))} defaultVenue={plans[today]?.venue.id ?? null} />
-
-      {tickets.map((t) => (
-        <div key={t.id} className="sl-tix">
-          <button type="button" className="sl-tix-t" onClick={() => setOpen(t.id)}>
-            <span className="sl-tix-ic">🎟️</span>
-            <span><b>Entradas para {t.name}</b><small>{t.promo || 'Compra tu entrada antes de ir'}</small></span>
-          </button>
-          <a className="btn acc sm" href={t.tickets_url} target="_blank" rel="noopener sponsored">Comprar</a>
-        </div>
-      ))}
-
-      <div className="sl-map">
-        <GCMap spots={mapSpots} selected={open} onPick={setOpen} zone={zone} tall />
-        <span className="sl-legend"><i className="dot" /> Discoteca <i className="dot has" /> Va gente</span>
-      </div>
-
-      <section className="sl-sec">
-        <h2>{Phrase} en Las Palmas</h2>
-        {rows === undefined ? (
-          <div className="plskel" aria-hidden><span /><span /><span /></div>
-        ) : top.length === 0 ? (
-          <p className="plempty">Aún nadie ha dicho dónde sale {phrase}. Apúntate y serás el primero: los demás lo verán en el mapa.</p>
-        ) : (
-          <ol className="sl-top">
-            {top.map((r, i) => {
-              const s = byId.get(r.venue_id);
-              const me = my?.venue.id === r.venue_id;
-              const hidden = Math.max(0, r.people - r.names.length - (r.mine ? 1 : 0));
-              const max = top[0].people || 1;
+      <div className="so-search">
+        <Icon name="search" size={17} />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) pick(hits[0].id); if (e.key === 'Escape') setQ(''); }}
+          placeholder={my ? 'Buscar discoteca' : `¿A dónde vas ${phrase}?`}
+          aria-label="Buscar discoteca"
+          enterKeyHint="search"
+          autoComplete="off"
+        />
+        {q && <button type="button" className="so-clear" aria-label="Borrar búsqueda" onClick={() => setQ('')}><Icon name="close" size={13} /></button>}
+        {q && (
+          <ul className="so-hits" role="listbox" aria-label="Discotecas">
+            {hits.map((s) => {
+              const n = rowOf.get(s.id)?.people ?? 0;
               return (
-                <li key={r.venue_id} className={me ? 'me' : ''}>
-                  <button type="button" className="sl-row" onClick={() => setOpen(r.venue_id)}>
-                    <span className="sl-pos">{i + 1}</span>
-                    <span className="sl-t">
-                      <b>{r.name} {flames(r.people)}</b>
-                      <small>{s?.tickets_url ? '🎟️ Entradas · ' : ''}{r.names.length > 0 ? who(r.names, hidden) : r.mine ? '' : 'Apúntate para ver quién va'}{me && (r.names.length ? ' · tú también' : 'Vas tú')}</small>
-                      <span className="sl-bar"><i style={{ width: `${Math.max(8, (r.people / max) * 100)}%` }} /></span>
-                    </span>
-                    <span className="sl-n"><b>{r.people}</b><small>{r.people === 1 ? 'va' : 'van'}</small></span>
+                <li key={s.id}>
+                  <button type="button" role="option" aria-selected={false} onClick={() => pick(s.id)}>
+                    <span className="so-hit-ic"><Icon name="pin" size={16} /></span>
+                    <span className="so-hit-t"><b><Hl text={s.name} q={q} /></b><small>{s.addr || 'Las Palmas'}</small></span>
+                    {n > 0 && <small className="so-hit-n">{n} {n === 1 ? 'va' : 'van'}</small>}
                   </button>
                 </li>
               );
             })}
-          </ol>
+            {hits.length === 0 && <li className="so-nohit">Ninguna discoteca de Las Palmas con «{q}»</li>}
+          </ul>
+        )}
+      </div>
+
+      <div className="so-days" role="tablist" aria-label="Noche">
+        {days.map((d) => (
+          <button key={d} type="button" role="tab" aria-selected={d === sel} className={d === sel ? 'on' : ''} onClick={() => { setSel(d); setErr(''); }}>
+            {nightChip(d, today)}
+            {plans[d] && <i aria-label="Tienes plan" />}
+          </button>
+        ))}
+      </div>
+
+      <StoryRow feed={feed} me={me} venues={allSpots.map((s) => ({ id: s.id, name: s.name }))} defaultVenue={plans[today]?.venue.id ?? null} title="Estados" />
+
+      {my && (
+        <div className="so-mine">
+          <button type="button" className="so-mine-t" onClick={() => setOpen(my.venue.id)}>
+            <small>Tu plan {phrase}</small>
+            <b>{my.venue.name}</b>
+          </button>
+          <button type="button" className="so-ib" onClick={() => share(my.venue)} aria-label="Compartir mi plan"><Icon name="send" size={17} /></button>
+          <button type="button" className="so-ib" aria-label="Quitar mi plan" onClick={drop} disabled={pending}><Icon name="close" size={17} /></button>
+          <VisPick value={my.vis} onChange={changeVis} compact />
+        </div>
+      )}
+      {err && <p className="plerr" role="alert">{err}</p>}
+      {!ready && <p className="plerr soft">Falta un paso en la base de datos para activar los planes.</p>}
+
+      {crush.length > 0 && (
+        <ul className="so-crush">
+          {crush.map((c) => (
+            <li key={c.profile_id}>
+              <button type="button" onClick={() => setOpen(c.venue_id)}>
+                <span className="so-crush-av"><Avatar name={c.name} photoUrl={c.photo_url} /></span>
+                <span className="so-crush-t">
+                  <span><b>{c.name}</b> {c.together ? 'también va a' : 'va a'} <b>{c.venue}</b></span>
+                  <small>Es mutuo · solo lo sabéis vosotros</small>
+                </span>
+                <MatchMark />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <section className="so-sec">
+        <div className="so-sech">
+          <h2>{Phrase}</h2>
+          <small>{tonightTotal > 0 ? `${tonightTotal} ${tonightTotal === 1 ? 'persona sale' : 'personas salen'}` : 'Aún no sale nadie'}</small>
+        </div>
+        {rows === undefined ? (
+          <div className="plskel" aria-hidden><span /><span /><span /></div>
+        ) : (
+          <ul className="so-list">
+            {shown.map((s) => {
+              const r = rowOf.get(s.id);
+              const n = r?.people ?? 0;
+              const mineHere = my?.venue.id === s.id;
+              const faces = r?.names.slice(0, 3) ?? [];
+              const hidden = r ? Math.max(0, r.people - r.names.length - (r.mine ? 1 : 0)) : 0;
+              const line = mineHere
+                ? (r && r.names.length ? `Vas tú · ${who(r.names, hidden)}` : 'Vas tú')
+                : r && r.names.length ? who(r.names, hidden)
+                : n ? `${n} ${n === 1 ? 'persona va' : 'personas van'}`
+                : s.addr || 'Las Palmas';
+              return (
+                <li key={s.id} className={mineHere ? 'me' : ''}>
+                  <button type="button" className="so-row" onClick={() => setOpen(s.id)}>
+                    <span className="so-row-t"><b>{s.name}</b><small>{line}</small></span>
+                    {faces.length > 0 && (
+                      <span className="so-faces" aria-hidden>{faces.map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />)}</span>
+                    )}
+                    {n > 0 && <span className="so-n">{n}</span>}
+                  </button>
+                  {s.tickets_url && <a className="so-tix" href={s.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {list.length > 8 && (
+          <button type="button" className="so-more" onClick={() => setAll((x) => !x)} aria-expanded={all}>
+            {all ? 'Ver menos' : `Ver las ${list.length} discotecas`}
+          </button>
         )}
       </section>
 
-      <section className="sl-sec">
-        <div className="sl-sech">
+      <section className="so-sec">
+        <div className="so-sech"><h2>Mapa</h2></div>
+        <div className="sl-map so-map">
+          <GCMap spots={mapSpots} selected={open} onPick={setOpen} zone={zone} />
+        </div>
+      </section>
+
+      <section className="so-sec">
+        <div className="so-sech">
           <h2>Tus amigos</h2>
-          <Link href="/liga" className="small">{hasLeague ? 'Tu liga' : 'Crear liga'} <Icon name="chev" size={12} /></Link>
+          <Link href="/liga" className="so-link">{hasLeague ? 'Tu liga' : 'Crear liga'}</Link>
         </div>
         {!hasLeague ? (
-          <Link href="/liga" className="sl-league">
-            <span>🏆</span>
-            <span><b>Cread una liga con tus amigos</b><small>Veréis a dónde sale cada uno y quién conoce a más gente cada mes.</small></span>
+          <Link href="/liga" className="so-league">
+            <span className="so-hit-ic"><Icon name="trophy" size={17} /></span>
+            <span><b>Cread una liga con tus amigos</b><small>Veréis a dónde sale cada uno.</small></span>
           </Link>
         ) : friends.length === 0 ? (
-          <p className="plempty">Ninguno de tus amigos ha dicho aún dónde sale esta semana.</p>
+          <p className="so-empty">Ninguno de tus amigos ha dicho aún dónde sale esta semana.</p>
         ) : (
           <ul className="sl-friends">
             {days.filter((d) => friendsBy.has(d)).map((d) => (
@@ -373,30 +416,6 @@ export function Salir({
                 </div>
               </li>
             ))}
-          </ul>
-        )}
-        {hasLeague && friendsTonight.length > 0 && !my && (
-          <p className="small mute" style={{ marginTop: 8 }}>{friendsTonight.length === 1 ? `${friendsTonight[0].name} sale` : `${friendsTonight.length} amigos salen`} {phrase}. ¿Te apuntas con ellos?</p>
-        )}
-      </section>
-
-      <section className="sl-sec">
-        <button type="button" className="sl-allbtn" onClick={() => setAll((x) => !x)} aria-expanded={all}>
-          Todas las discotecas de Las Palmas ({allSpots.length}) <Icon name="chev" size={14} />
-        </button>
-        {all && (
-          <ul className="pllist sl-all">
-            {[...allSpots].sort((a, b) => (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || a.name.localeCompare(b.name)).map((s) => {
-              const n = rowOf.get(s.id)?.people ?? 0;
-              return (
-                <li key={s.id}>
-                  <button type="button" className={my?.venue.id === s.id ? 'on' : ''} onClick={() => setOpen(s.id)}>
-                    <span className="pll-t"><b>{s.name}{s.tickets_url ? ' 🎟️' : ''}</b><small>{s.addr || 'Las Palmas'}</small></span>
-                    {n > 0 && <span className="pll-n">{n} {n === 1 ? 'va' : 'van'}</span>}
-                  </button>
-                </li>
-              );
-            })}
           </ul>
         )}
       </section>
@@ -423,15 +442,6 @@ export function Salir({
         />
       )}
 
-      {picker && (
-        <Picker
-          spots={allSpots}
-          rowOf={rowOf}
-          phrase={phrase}
-          onPick={(id) => { setPicker(false); setOpen(id); }}
-          onClose={() => setPicker(false)}
-        />
-      )}
 
       {asking && (
         <Consent
@@ -516,20 +526,19 @@ function VenueSheet({
   return (
     <Sheet title={spot.name} onClose={onClose}>
       <div className="vs">
-        <p className="vs-k">{spot.addr || 'Las Palmas'}{spot.featured && <span className="vs-feat">Destacada</span>}</p>
-        {spot.promo && <p className="vs-promo">✨ {spot.promo}</p>}
+        <p className="vs-k">{spot.addr || 'Las Palmas'}</p>
+        {spot.promo && <p className="vs-promo">{spot.promo}</p>}
         {spot.tickets_url && (
           <a className="vs-tix" href={spot.tickets_url} target="_blank" rel="noopener sponsored">
-            <span>🎟️</span><span><b>Comprar entradas</b><small>Asegura tu entrada antes de ir</small></span><Icon name="chev" />
+            <span><b>Entradas</b><small>Cómpralas antes de ir</small></span><Icon name="chev" />
           </a>
         )}
 
         <div className="vs-now">
           <span className="vs-num"><b>{n}</b><small>{n === 1 ? 'persona va' : 'personas van'} {phrase}</small></span>
-          <span className="vs-fl">{flames(n)}</span>
         </div>
 
-        {crush.map((c) => <p key={c.profile_id} className="vs-crush">💘 {c.name} también va. Os habéis dado ❤️ los dos.</p>)}
+        {crush.map((c) => <p key={c.profile_id} className="vs-crush"><MatchMark /> <span><b>{c.name}</b> también va. Es mutuo.</span></p>)}
 
         {people.length > 0 ? (
           <>
@@ -553,7 +562,7 @@ function VenueSheet({
         ) : (
           <p className="small mute">Aún no va nadie de Vayro. Sé el primero: saldrá en el mapa.</p>
         )}
-        {friends.length > 0 && <p className="vs-friends">🏆 De tu liga: {friends.map((f) => f.name).join(', ')}</p>}
+        {friends.length > 0 && <p className="vs-friends">De tu liga: {friends.map((f) => f.name).join(', ')}</p>}
 
         <div className="vs-week" aria-label="Gente por noche esta semana">
           {week.map((w) => (
@@ -577,44 +586,11 @@ function VenueSheet({
         <div className="vs-acts">
           {mine
             ? <button type="button" className="btn ghost" onClick={onDrop} disabled={pending}>Ya no voy</button>
-            : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>🎉 Me apunto</button>}
+            : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>Me apunto</button>}
           <a className="btn sec" href={directions(spot)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} />Cómo llegar</a>
           <button type="button" className="btn sec" onClick={onShare}><Icon name="send" size={16} />Compartir</button>
         </div>
       </div>
-    </Sheet>
-  );
-}
-
-/** Buscar discoteca de Las Palmas. Las discotecas las cargamos nosotros: no se pueden añadir. */
-function Picker({ spots, rowOf, phrase, onPick, onClose }: {
-  spots: Spot[]; rowOf: Map<string, NightRow>; phrase: string; onPick: (id: string) => void; onClose: () => void;
-}) {
-  const [q, setQ] = useState('');
-  const list = useMemo(() => {
-    const n = norm(q);
-    return spots
-      .filter((s) => !n || norm(s.name).includes(n))
-      .sort((a, b) => (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name));
-  }, [spots, q, rowOf]);
-
-  return (
-    <Sheet title={`¿Dónde vas ${phrase}?`} onClose={onClose}>
-      <label className="plsearch"><Icon name="search" size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar discoteca" aria-label="Buscar discoteca" /></label>
-      <ul className="pllist">
-        {list.map((s) => {
-          const n = rowOf.get(s.id)?.people ?? 0;
-          return (
-            <li key={s.id}>
-              <button type="button" onClick={() => onPick(s.id)}>
-                <span className="pll-t"><b>{s.name}{s.tickets_url ? ' 🎟️' : ''}</b><small>{s.addr || 'Las Palmas'}</small></span>
-                {n > 0 && <span className="pll-n">{n} {n === 1 ? 'va' : 'van'}</span>}
-              </button>
-            </li>
-          );
-        })}
-        {list.length === 0 && <li className="pll-empty">No encontramos «{q}» en Las Palmas.</li>}
-      </ul>
     </Sheet>
   );
 }
@@ -626,11 +602,11 @@ function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise
   return (
     <Sheet title="Antes de salir con tu nombre" onClose={onClose}>
       <ul className="howto">
-        <li><span>👀</span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a esa discoteca esa noche, y tus amigos de la Liga.</> : <><b>Solo te verán tus amigos de la Liga</b>, con tu nombre y tu foto.</>}</span></li>
-        <li><span>🔢</span><span>El resto de la gente solo ve <b>cuántos</b> van, nunca quién.</span></li>
-        <li><span>💘</span><span>Si tú y alguien os habéis dado ❤️ los dos, veréis a dónde va el otro.</span></li>
-        <li><span>🕶️</span><span>Puedes pasar a <b>incógnito</b> o borrar tu plan cuando quieras. Se borra solo a los 7 días.</span></li>
-        <li><span>🚩</span><span>Si alguien te molesta, tócale en la lista para <b>bloquearle o denunciarle</b>.</span></li>
+        <li><span><Icon name="user" size={18} /></span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a esa discoteca esa noche, y tus amigos de la Liga.</> : <><b>Solo te verán tus amigos de la Liga</b>, con tu nombre y tu foto.</>}</span></li>
+        <li><span><Icon name="people" size={18} /></span><span>El resto de la gente solo ve <b>cuántos</b> van, nunca quién.</span></li>
+        <li><span><Icon name="heart" size={18} /></span><span>Si con alguien es mutuo (os gustáis), veréis a dónde va el otro.</span></li>
+        <li><span><Icon name="lock" size={18} /></span><span>Puedes pasar a <b>incógnito</b> o borrar tu plan cuando quieras. Se borra solo a los 7 días.</span></li>
+        <li><span><Icon name="ban" size={18} /></span><span>Si alguien te molesta, tócale en la lista para <b>bloquearle o denunciarle</b>.</span></li>
       </ul>
       <label className="pt-consent"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>Tengo 18 años o más y acepto salir en la lista con mi nombre y mi foto.</span></label>
       <div className="row" style={{ marginTop: 12 }}>

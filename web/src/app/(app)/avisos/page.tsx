@@ -5,6 +5,7 @@ import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { clearRead } from './actions';
 import { Submit } from '@/components/Submit';
+import { cleanNotice } from '@/lib/clean';
 
 export const metadata: Metadata = { title: 'Avisos' };
 
@@ -12,49 +13,70 @@ type N = { id: string; kind: string; title: string; body: string; href: string; 
 
 const ICON: Record<string, IconName> = { request: 'send', accepted: 'check', mutual: 'heart', play: 'cards', chat: 'chat', memory: 'spark', achievement: 'trophy', reminder: 'clock', system: 'bell' };
 
+const clean = cleanNotice;
+
+/** "ahora", "5 min", "3 h", "2 d", "4 sem": como en Instagram. */
+function ago(iso: string, now: number) {
+  const m = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+  if (m < 1) return 'ahora';
+  if (m < 60) return `${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h`;
+  const d = Math.round(h / 24);
+  return d < 7 ? `${d} d` : `${Math.round(d / 7)} sem`;
+}
+
 export default async function NoticesPage() {
-  const me = await requireProfile('/avisos');
+  await requireProfile('/avisos');
   const supabase = await createClient();
   const { data, error } = await supabase.from('notifications').select('id,kind,title,body,href,read_at,created_at').order('created_at', { ascending: false }).limit(100);
   const list = (data ?? []) as N[];
   // Al abrir la página, todo queda leído (se marca después de leerlos, así ves cuáles eran nuevos).
   if (list.some((n) => !n.read_at)) await supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
 
+  // eslint-disable-next-line react-hooks/purity -- página de servidor: la hora de ahora es la de la petición
+  const now = Date.now();
+  const groups: [string, N[]][] = [
+    ['Nuevas', list.filter((n) => !n.read_at)],
+    ['Esta semana', list.filter((n) => n.read_at && now - new Date(n.created_at).getTime() < 7 * 864e5)],
+    ['Antes', list.filter((n) => n.read_at && now - new Date(n.created_at).getTime() >= 7 * 864e5)],
+  ];
+
   return (
-    <div className="wrap page" style={{ maxWidth: 680 }}>
-      <div className="ph">
-        <div>
-          <h1>Avisos</h1>
-          <p>Solicitudes, conexiones, invitaciones y mensajes.</p>
-        </div>
-      </div>
+    <div className="wrap page nt" style={{ maxWidth: 620 }}>
+      <h1 className="nt-h">Avisos</h1>
       {error ? (
-        <div className="empty"><h3>Los avisos aún no están activos</h3><p>Falta un paso de configuración en la base de datos.</p></div>
+        <p className="nt-empty">Los avisos aún no están activos.</p>
       ) : list.length === 0 ? (
-        <div className="empty"><h3>Todo tranquilo</h3><p>Cuando alguien te envíe su tarjeta, acepte la tuya o el interés sea mutuo, lo verás aquí.</p></div>
+        <div className="nt-empty">
+          <span className="nt-empty-ic"><Icon name="bell" size={26} /></span>
+          <b>Nada por aquí</b>
+          <p>Cuando alguien te guarde, te escriba o coincidáis una noche, aparecerá aquí.</p>
+        </div>
       ) : (
         <>
-          <div className="list">
-            {list.map((n) => {
-              const inner = (
-                <>
-                  <span className={`nt-ic ${n.kind}`}><Icon name={ICON[n.kind] ?? 'bell'} /></span>
-                  <span className="t">
-                    <b>{n.title}{!n.read_at && <i className="nt-new" aria-label="Nuevo" />}</b>
-                    {n.body && <span style={{ whiteSpace: 'normal' }}>{n.body}</span>}
-                    <span className="small">{new Date(n.created_at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: me.timezone })}</span>
-                  </span>
-                  {n.href && <Icon name="chev" />}
-                </>
-              );
-              return n.href ? (
-                <Link key={n.id} className="li" href={n.href} style={{ textDecoration: 'none' }}>{inner}</Link>
-              ) : (
-                <div key={n.id} className="li" style={{ cursor: 'default' }}>{inner}</div>
-              );
-            })}
-          </div>
-          <form action={clearRead} style={{ marginTop: 14 }}>
+          {groups.filter(([, g]) => g.length).map(([label, g]) => (
+            <section key={label} className="nt-g">
+              <h2>{label}</h2>
+              <ul>
+                {g.map((n) => {
+                  const inner = (
+                    <>
+                      <span className={`nt-av ${n.kind}`}><Icon name={ICON[n.kind] ?? 'bell'} size={18} /></span>
+                      <p className="nt-tx">
+                        <b>{clean(n.title)}</b>
+                        {n.body && <> {clean(n.body)}</>}
+                        <time dateTime={n.created_at}> {ago(n.created_at, now)}</time>
+                      </p>
+                      {!n.read_at && <i className="nt-dot" aria-label="Nuevo" />}
+                    </>
+                  );
+                  return <li key={n.id}>{n.href ? <Link href={n.href}>{inner}</Link> : <div>{inner}</div>}</li>;
+                })}
+              </ul>
+            </section>
+          ))}
+          <form action={clearRead} className="nt-clear">
             <Submit className="btn ghost sm" pendingText="Borrando…">Borrar los leídos</Submit>
           </form>
         </>

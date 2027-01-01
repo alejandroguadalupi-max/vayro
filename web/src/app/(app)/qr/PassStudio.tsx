@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, useTransition, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, useTransition, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Avatar } from '@/components/Avatar';
 import { Icon } from '@/components/Icon';
 import { LogoMark } from '@/components/Logo';
@@ -29,6 +30,7 @@ export function PassStudio({ name, photo, tagline, handleUrl, qrSvg, initial, fa
   const saved = useMemo(() => asPassStyle(initial, fallbackTheme), [initial, fallbackTheme]);
   const [st, setSt] = useState<PassStyle>(saved);
   const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(false);
   const [tab, setTab] = useState<'color' | 'fondo' | 'letra' | 'extras'>('color');
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [pending, start] = useTransition();
@@ -54,9 +56,8 @@ export function PassStudio({ name, photo, tagline, handleUrl, qrSvg, initial, fa
   } as CSSProperties;
   const data = { grad: st.grad, pattern: st.pattern, finish: st.finish, font: st.font, border: st.border, layout: st.layout, qr: st.qr, light: light ? '1' : '0' };
 
-  return (
+  const face = (
     <>
-      <TiltCard className="pass big ps" label="Tu tarjeta" style={vars} data={data}>
         <span className="ps-bg" aria-hidden />
         <span className="ps-edge" aria-hidden />
         <span className="vc-pat ps-pat" aria-hidden />
@@ -87,7 +88,16 @@ export function PassStudio({ name, photo, tagline, handleUrl, qrSvg, initial, fa
           <span>{handleUrl}</span>
           <span>Toca o escanea</span>
         </footer>
-      </TiltCard>
+    </>
+  );
+
+  return (
+    <>
+      <div className="ps-tap" role="button" tabIndex={0} aria-label="Ver tu tarjeta en grande" onClick={() => setFull(true)} onKeyDown={(e) => { if (e.key === 'Enter') setFull(true); }}>
+        <TiltCard className="pass big ps" label="Tu tarjeta" style={vars} data={data}>{face}</TiltCard>
+      </div>
+      {!open && <p className="ps-taphint">Toca la tarjeta para verla en grande</p>}
+      {full && <FullCard onClose={() => setFull(false)}><TiltCard className="pass big ps" label="Tu tarjeta" style={vars} data={data}>{face}</TiltCard></FullCard>}
 
       {paused && <p className="notice warn" style={{ marginTop: 16 }}>Tu Vayro está en pausa: quien escanee esto solo verá un aviso. <Link href="/ajustes#pausa">Reactivar</Link></p>}
       {msg && <p className={`ps-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.t}</p>}
@@ -211,5 +221,30 @@ function ColorIn({ label, value, onChange }: { label: string; value: string; onC
       <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} />
       <span>{label}</span>
     </label>
+  );
+}
+
+/** La tarjeta sola, a pantalla completa, para enseñarla o que la escaneen. Toca para cerrar. */
+function FullCard({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    // Que no se apague la pantalla mientras la enseñas.
+    let lock: { release: () => Promise<void> } | null = null;
+    (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
+    return () => {
+      document.removeEventListener('keydown', k);
+      document.body.style.overflow = prev;
+      lock?.release().catch(() => {});
+    };
+  }, [onClose]);
+  return createPortal(
+    <div className="ps-full" role="dialog" aria-modal="true" aria-label="Tu tarjeta" onClick={onClose}>
+      <div className="ps-full-card">{children}</div>
+      <button type="button" className="ps-full-x" aria-label="Cerrar" onClick={onClose}><Icon name="close" /></button>
+    </div>,
+    document.body,
   );
 }

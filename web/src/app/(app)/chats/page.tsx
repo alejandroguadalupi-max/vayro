@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
+import { MatchMark } from '@/components/LikeButton';
 import { Icon } from '@/components/Icon';
 import { requireProfile } from '@/lib/dal';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -46,7 +47,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const [{ data: chatData, error: ce }, { data: conn }, likes] = await Promise.all([supabase.rpc('my_chats'), supabase.rpc('my_connections'), myLikes(supabase)]);
   const now = new Date().getTime();
-  // Os gustáis (💘): solo es un aviso; el chat caduca igual.
+  // Os gustáis (es mutuo): solo es un aviso; el chat caduca igual.
   const kept = (r: Row) => !!likes.get(r.other_id)?.mutual;
   const isOpen = (r: Row) => (!!r.expires_at && new Date(r.expires_at).getTime() > now);
   const chats = ((chatData ?? []) as Row[]).filter((r) => r.last_at || isOpen(r));
@@ -115,7 +116,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                   <Link key={r.chat_id} href={`/chats/${r.chat_id}`} className={`igrow ${unread ? 'unread' : ''} ${open ? '' : 'off'}`}>
                     <span className={`ring ${unread ? 'on' : ''}`}><Avatar name={r.other_name} photoUrl={r.other_photo} size="md" /></span>
                     <span className="t">
-                      <b>{r.other_name}{kept(r) && ' 💘'}</b>
+                      <b>{r.other_name}{kept(r) && <> <MatchMark size={12} /></>}</b>
                       <span><span className="ell">{line}</span>{r.last_at && open && <span className="when"> · {ago(r.last_at, now)}</span>}</span>
                     </span>
                     {unread ? <i className="udot" aria-label="Sin leer" /> : null}

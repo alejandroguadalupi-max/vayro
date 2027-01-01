@@ -7,7 +7,7 @@ import { Icon } from '@/components/Icon';
 import { shrinkImage } from '@/lib/image-client';
 import { PhotoTogether } from '@/components/PhotoTogether';
 import { Sheet } from '@/components/Sheet';
-import { LikeButton, MatchBurst } from '@/components/LikeButton';
+import { LikeButton, MatchBurst, MatchMark } from '@/components/LikeButton';
 import { createClient } from '@/lib/supabase/client';
 import { chatPhotoUrls, chatSnapshot, sendMessage, type ChatMsg, type ChatSnapshot } from './actions';
 
@@ -276,7 +276,7 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
         <Link className="ig-who" href={contactId ? `/contactos/${contactId}` : '/chats'}>
           <Avatar name={name} photoUrl={photo} />
           <span>
-            <b>{name}{like.mutual && ' 💘'}</b>
+            <b>{name}{like.mutual && <> <MatchMark size={12} /></>}</b>
             <small className={s.typing ? 'typing' : ''}>
               {s.typing ? 'Escribiendo…' : closed ? 'Chat cerrado' : timer ? `Se borra en ${timer}` : 'Gira la ruleta para empezar'}
             </small>
@@ -422,10 +422,10 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
       {howto && (
         <Sheet title="Así funciona el chat" onClose={() => setHowto(false)}>
           <ul className="howto">
-            <li><span>🎡</span><span><b>La ruleta decide cuánto dura</b>: de 2 a 5 horas esa noche. Después se borra todo, mensajes y fotos.</span></li>
-            <li><span>❤️</span><span><b>Dale ❤️ si te gusta.</b> Es secreto: {first} solo se entera si también te lo da. No cambia el chat: es para saber si hay match.</span></li>
-            <li><span>🌙</span><span><b>Otra noche, otro chat</b>: si os volvéis a ver, giráis otra vez.</span></li>
-            <li><span>📸</span><span><b>La foto juntos no se borra nunca</b>: se guarda en su ficha y en Recuerdos.</span></li>
+            <li><span><Icon name="clock" size={18} /></span><span><b>La ruleta decide cuánto dura</b>: de 2 a 5 horas esa noche. Después se borra todo, mensajes y fotos.</span></li>
+            <li><span><Icon name="heart" size={18} /></span><span><b>Dale me gusta si te gusta.</b> Es secreto: {first} solo se entera si es mutuo. No cambia el chat.</span></li>
+            <li><span><Icon name="moon" size={18} /></span><span><b>Otra noche, otro chat</b>: si os volvéis a ver, giráis otra vez.</span></li>
+            <li><span><Icon name="camera" size={18} /></span><span><b>La foto juntos no se borra nunca</b>: se guarda en su ficha y en Recuerdos.</span></li>
           </ul>
           <button type="button" className="btn acc wide" onClick={() => setHowto(false)}>Entendido</button>
         </Sheet>

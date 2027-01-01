@@ -149,7 +149,7 @@ begin
     if p_vis <> 'anon' then
       insert into public.notifications (profile_id, kind, title, body, href)
       select o2.profile_id, 'system', left(v_name || ' también va a ' || v_venue, 120),
-             'Os veis allí. Mira quién más va en Salir.', '/salir?d=' || p_venue || '&n=' || p_night
+             'Mira quién más va.', '/salir?d=' || p_venue || '&n=' || p_night
         from public.plans o2
        where o2.night = p_night and o2.venue_id = p_venue and o2.profile_id <> me
          and public.vy_league_mates(me, o2.profile_id)
@@ -166,8 +166,8 @@ begin
          and not public.vy_blocked(me, o2.profile_id)
     loop
       insert into public.notifications (profile_id, kind, title, body, href) values
-        (me, 'mutual', left('💘 Coincidencia: ' || o.name || ' también va a ' || v_venue, 120), 'Os habéis dado ❤️ los dos y vais al mismo sitio.', '/salir?d=' || p_venue || '&n=' || p_night),
-        (o.profile_id, 'mutual', left('💘 Coincidencia: ' || v_name || ' también va a ' || v_venue, 120), 'Os habéis dado ❤️ los dos y vais al mismo sitio.', '/salir?d=' || p_venue || '&n=' || p_night);
+        (me, 'mutual', left(o.name || ' también va a ' || v_venue, 120), 'Coincidís esta noche. Solo lo sabéis vosotros.', '/salir?d=' || p_venue || '&n=' || p_night),
+        (o.profile_id, 'mutual', left(v_name || ' también va a ' || v_venue, 120), 'Coincidís esta noche. Solo lo sabéis vosotros.', '/salir?d=' || p_venue || '&n=' || p_night);
     end loop;
   end if;
   return 'ok';
@@ -353,8 +353,8 @@ begin
     select coalesce(nullif(split_part(p.display_name, ' ', 1), ''), p.handle) into their_name from public.profiles p where p.id = p_to;
     insert into public.notifications (profile_id, kind, title, body, href)
     values
-      (me, 'mutual', 'Tú y ' || their_name || ' os gustáis 💘', 'Los dos os habéis dado ❤️. Ya sabéis lo que hay.', '/contactos?mutuo=1'),
-      (p_to, 'mutual', 'Tú y ' || my_name || ' os gustáis 💘', 'Los dos os habéis dado ❤️. Ya sabéis lo que hay.', '/contactos?mutuo=1');
+      (me, 'mutual', their_name || ' y tú os gustáis', 'Es mutuo. Solo lo sabéis vosotros dos.', '/contactos?mutuo=1'),
+      (p_to, 'mutual', my_name || ' y tú os gustáis', 'Es mutuo. Solo lo sabéis vosotros dos.', '/contactos?mutuo=1');
   end if;
   return mutual;
 end;
@@ -388,8 +388,8 @@ begin
   update public.chats set opened_at = now(), expires_at = now() + make_interval(mins => v_mins), kept = false where id = p_chat;
   select coalesce(nullif(split_part(display_name, ' ', 1), ''), handle) into my_name from public.profiles where id = me;
   insert into public.notifications (profile_id, kind, title, body, href)
-  values (other, 'system', my_name || ' ha girado la ruleta del chat',
-          'Tenéis ' || (v_mins / 60) || ' h' || case when v_mins % 60 > 0 then ' y 30 min' else '' end || ' para hablar esta noche. Después se borra.',
+  values (other, 'system', my_name || ' ha abierto vuestro chat',
+          'Tenéis ' || (v_mins / 60) || ' h' || case when v_mins % 60 > 0 then ' 30 min' else '' end || ' para hablar. Luego se borra.',
           '/chats/' || p_chat);
   return v_mins;
 end;
