@@ -37,14 +37,18 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           .or(`created_by.eq.${other},partner_id.eq.${other}`)
           .not('photo_path', 'is', null)
           .order('created_at', { ascending: false })
-          .limit(12)
+          .limit(50)
           .then((r) => (r.data ?? []) as Mem[]),
       ])
     : [false, [] as Mem[]];
   // Fotos: las mías siempre; las suyas, cuando las acepto (se aceptan en Recuerdos).
+  // En la ficha solo sale la última; todas están en Recuerdos.
   const photos = mems.filter((m) => m.created_by === me.id || m.photo_ok);
   const waiting = mems.filter((m) => m.created_by !== me.id && !m.photo_ok).length;
-  const urls = await signedUrls('memories', photos.map((m) => m.photo_path!));
+  const photo = photos[0] ?? null;
+  const total = photos.length;
+  const urls = await signedUrls('memories', photo ? [photo.photo_path!] : []);
+  const photoUrl = photo ? urls.get(photo.photo_path!) : undefined;
   const first = c.name.split(' ')[0];
   const cardHref = c.links?.tap ? `/@${c.links.tap}` : c.card ? `/contactos/${c.id}/tarjeta` : null;
   const th = themeOf(asStyle(c.card?.style).theme);
@@ -92,23 +96,34 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
 
       {other && (
         <section className="cphotos">
-          <h2>Fotos juntos</h2>
-          {photos.length > 0 && (
-            <div className="cphotos-g">
-              {photos.map((m) => {
-                const u = urls.get(m.photo_path!);
-                return u ? (
-                  <a key={m.id} href={u} target="_blank" rel="noopener noreferrer" className={m.photo_ok ? '' : 'wait'}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={u} alt="Foto juntos" loading="lazy" />
-                    {!m.photo_ok && <span>Pendiente</span>}
-                  </a>
-                ) : null;
-              })}
-            </div>
-          )}
-          {waiting > 0 && <Link className="small" href="/recuerdos">{first} quiere compartir {waiting === 1 ? 'una foto' : `${waiting} fotos`} contigo: acéptalas en Recuerdos</Link>}
-          <PhotoTogether partner={{ id: other, name: c.name, connected }} cta={photos.length ? 'Otra foto juntos' : 'Sacaos una foto juntos'} />
+          <h2>Vuestra foto</h2>
+          <div className="duo">
+            <figure className="duo-a">
+              {c.card?.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={c.card.photoUrl} alt={`Foto de perfil de ${first}`} />
+              ) : (
+                <span className="duo-ini"><Avatar name={c.name} size="lg" /></span>
+              )}
+              <figcaption>{first}</figcaption>
+            </figure>
+            <span className="duo-plus" aria-hidden>+</span>
+            <figure className={`duo-b${photo ? '' : ' empty'}`}>
+              {photo && photoUrl ? (
+                <a href={photoUrl} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photoUrl} alt="Vuestra foto juntos" />
+                  {!photo.photo_ok && <span className="duo-wait">Esperando a que la acepte</span>}
+                </a>
+              ) : (
+                <span className="duo-empty"><Icon name="camera" /><small>Aún no tenéis foto juntos</small></span>
+              )}
+              <figcaption>Juntos</figcaption>
+            </figure>
+          </div>
+          {waiting > 0 && <Link className="small" href="/recuerdos">{first} quiere compartir {waiting === 1 ? 'una foto' : `${waiting} fotos`} contigo: acéptala en Recuerdos</Link>}
+          <PhotoTogether partner={{ id: other, name: c.name, connected }} cta={photo ? 'Cambiar por otra foto' : 'Sacaos una foto juntos'} />
+          {total > 1 && <Link className="small cphotos-all" href={`/recuerdos?con=${c.id}`}>Ver las {total} fotos con {first} en Recuerdos</Link>}
         </section>
       )}
 

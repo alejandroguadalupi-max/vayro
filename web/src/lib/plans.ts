@@ -1,16 +1,3 @@
-/** Clave para agrupar la misma fiesta aunque se escriba distinto ("Kapital", "kápital ", "KAPITAL!"). */
-export function placeKey(place: string): string {
-  return place
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9ñ ]+/g, ' ')
-    .replace(/\b(discoteca|disco|club|sala|fiesta|la|el|the)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60);
-}
-
 const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const DOW_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 

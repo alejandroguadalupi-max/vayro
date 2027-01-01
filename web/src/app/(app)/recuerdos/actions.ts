@@ -64,6 +64,7 @@ export async function answerPhoto(fd: FormData) {
     await admin.from('memories').update({ photo_path: null, photo_ok: false }).eq('id', id);
   }
   revalidatePath('/recuerdos');
+  revalidatePath('/contactos/[id]', 'page');
 }
 
 /** Cualquiera de los dos puede borrar un recuerdo (desaparece para ambos, con su foto). */
@@ -75,4 +76,5 @@ export async function deleteMemory(fd: FormData) {
   const { error } = await supabase.from('memories').delete().eq('id', m.id);
   if (!error && m.photo_path) await removePhotos('memories', [m.photo_path as string]);
   revalidatePath('/recuerdos');
+  revalidatePath('/contactos/[id]', 'page');
 }

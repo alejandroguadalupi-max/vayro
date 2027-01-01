@@ -91,6 +91,7 @@ export type ProfileRow = {
   paused: boolean;
   /** Estilo de la tarjeta (tema, fondo, letra, pegatina). Puede faltar si la base de datos aún no lo tiene. */
   card_style?: unknown;
+  pass_style?: unknown;
   created_at?: string;
   updated_at?: string;
 };

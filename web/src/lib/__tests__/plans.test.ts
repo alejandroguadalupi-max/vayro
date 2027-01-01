@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { defaultNight, nightChip, nightPhrase, placeKey } from '../plans';
+import { defaultNight, nightChip, nightPhrase } from '../plans';
+import { fmtKm, kmBetween, norm } from '../geo';
 
 describe('plans', () => {
-  it('agrupa la misma fiesta escrita distinto', () => {
-    expect(placeKey('  Discoteca KÁPITAL!! ')).toBe('kapital');
-    expect(placeKey('kapital')).toBe('kapital');
-    expect(placeKey('Sala But')).toBe('but');
+  it('normaliza nombres y distancias', () => {
+    expect(norm('  Discoteca SÉNTIDO!! ')).toBe('discoteca sentido');
+    expect(Math.round(kmBetween({ lat: 40.4168, lng: -3.7038 }, { lat: 41.3874, lng: 2.1686 }))).toBe(505);
+    expect(fmtKm(0.42)).toBe('400 m');
+    expect(fmtKm(3.26)).toBe('3,3 km');
+    expect(fmtKm(14.6)).toBe('15 km');
   });
   it('nombra las noches', () => {
     // 2027-01-01 es viernes
