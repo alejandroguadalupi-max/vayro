@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon';
 import { requireProfile } from '@/lib/dal';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { myLikes } from '@/lib/likes';
 import { removePhotos } from '@/lib/uploads';
 import { openChat } from './actions';
 import { NotifyPermission } from './NotifyPermission';
@@ -43,9 +44,11 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
   const { error } = await searchParams;
   await cleanup();
   const supabase = await createClient();
-  const [{ data: chatData, error: ce }, { data: conn }] = await Promise.all([supabase.rpc('my_chats'), supabase.rpc('my_connections')]);
+  const [{ data: chatData, error: ce }, { data: conn }, likes] = await Promise.all([supabase.rpc('my_chats'), supabase.rpc('my_connections'), myLikes(supabase)]);
   const now = new Date().getTime();
-  const isOpen = (r: Row) => !!r.expires_at && new Date(r.expires_at).getTime() > now;
+  // Os gustáis: el chat no caduca.
+  const kept = (r: Row) => !!likes.get(r.other_id)?.mutual && !r.expires_at;
+  const isOpen = (r: Row) => kept(r) || (!!r.expires_at && new Date(r.expires_at).getTime() > now);
   const chats = ((chatData ?? []) as Row[]).filter((r) => r.last_at || isOpen(r));
   const withChat = new Set(chats.map((r) => r.other_id));
   const ids = ((conn ?? []) as { profile_id: string }[]).map((r) => r.profile_id).filter((id) => !withChat.has(id));
@@ -59,7 +62,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       <div className="ph" style={{ marginBottom: 8 }}>
         <div>
           <h1>Chats</h1>
-          <p>Los chats se cierran solos unas horas después del primer mensaje y se borra todo. Si estáis cerca, sacaos una foto juntos: esa se queda en su ficha.</p>
+          <p>Cada chat dura <b>3 horas</b> desde el primer mensaje y luego se borra todo. Si os dais ❤️ los dos, el chat se queda para siempre 💘.</p>
         </div>
       </div>
       {error && <p className="notice bad" style={{ marginBottom: 14 }}>{error}</p>}
@@ -92,8 +95,8 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
               <h3>Sin conversaciones</h3>
               <p>
                 {fresh.length
-                  ? 'Toca a alguien de arriba para empezar. El chat se abre con el primer mensaje.'
-                  : 'Cuando intercambies tarjetas con alguien que tenga Vayro, podréis escribiros aquí.'}
+                  ? 'Toca a alguien de arriba para empezar. Las 3 horas empiezan a contar con el primer mensaje.'
+                  : 'Cuando intercambies tarjetas con alguien que tenga Vayro, podréis escribiros aquí durante 3 horas.'}
               </p>
             </div>
           ) : (
@@ -112,7 +115,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                   <Link key={r.chat_id} href={`/chats/${r.chat_id}`} className={`igrow ${unread ? 'unread' : ''} ${open ? '' : 'off'}`}>
                     <span className={`ring ${unread ? 'on' : ''}`}><Avatar name={r.other_name} photoUrl={r.other_photo} size="md" /></span>
                     <span className="t">
-                      <b>{r.other_name}</b>
+                      <b>{r.other_name}{kept(r) && ' 💘'}</b>
                       <span><span className="ell">{line}</span>{r.last_at && open && <span className="when"> · {ago(r.last_at, now)}</span>}</span>
                     </span>
                     {unread ? <i className="udot" aria-label="Sin leer" /> : null}

@@ -7,6 +7,7 @@ import { Icon } from '@/components/Icon';
 import { shrinkImage } from '@/lib/image-client';
 import { PhotoTogether } from '@/components/PhotoTogether';
 import { Sheet } from '@/components/Sheet';
+import { LikeButton, MatchBurst } from '@/components/LikeButton';
 import { createClient } from '@/lib/supabase/client';
 import { chatPhotoUrls, chatSnapshot, sendMessage, type ChatMsg, type ChatSnapshot } from './actions';
 
@@ -24,7 +25,8 @@ function left(expires: string | null, now: number) {
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const GAP = 20 * 60_000; // hora entre mensajes separados por más de 20 min
 const GROUP = 2 * 60_000; // burbujas agrupadas si llegan seguidas
-const SEND_ERR: Record<string, string> = { closed: 'La noche ha terminado: este chat ya está cerrado.', rate_limited: 'Vas muy rápido. Espera unos segundos.', not_connected: 'Ya no estáis conectados.' };
+const CHAT_MS = 3 * 3600_000; // el chat dura 3 horas desde el primer mensaje
+const SEND_ERR: Record<string, string> = { closed: 'Se acabó el tiempo: este chat ya está cerrado.', rate_limited: 'Vas muy rápido. Espera unos segundos.', not_connected: 'Ya no estáis conectados.' };
 
 type Row = { id: string; sender_id: string; body: string; photo_path: string | null; created_at: string };
 const SELECT = 'id,sender_id,body,photo_path,created_at';
@@ -33,8 +35,11 @@ const SELECT = 'id,sender_id,body,photo_path,created_at';
  * El chat habla directamente con la base de datos desde el móvil (sin pasar por el servidor de la web):
  * los mensajes llegan al instante por tiempo real y se envían en una sola petición.
  */
-export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: { chatId: string; me: string; name: string; photo: string | null; otherId: string; contactId: string | null; initial: ChatSnapshot }) {
+export function Chat({ chatId, me, name, photo, otherId, contactId, initial, like }: { chatId: string; me: string; name: string; photo: string | null; otherId: string; contactId: string | null; initial: ChatSnapshot; like: { liked: boolean; mutual: boolean } }) {
   const [s, setS] = useState(initial);
+  const [burst, setBurst] = useState(false);
+  const [howto, setHowto] = useState(false);
+  const wasKept = useRef(!!initial.kept);
   const [mine, setMine] = useState<Pending[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [text, setText] = useState('');
@@ -77,15 +82,16 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
       const c = db();
       const [msgs, chat, peer] = await Promise.all([
         c.from('chat_messages').select(SELECT).eq('chat_id', chatId).order('created_at').limit(500),
-        c.from('chats').select('opened_at,expires_at').eq('id', chatId).maybeSingle(),
+        c.from('chats').select('opened_at,expires_at,kept').eq('id', chatId).maybeSingle(),
         c.rpc('chat_peer', { p_chat: chatId }),
       ]);
       if (msgs.error || chat.error || !chat.data) throw new Error('fallback');
+      const kept = !!(chat.data as { kept?: boolean }).kept;
       const p = (peer.data as { other_read_at: string | null; other_typing: boolean }[] | null)?.[0] ?? null;
       const messages = await toMsgs((msgs.data ?? []) as Row[]);
       const exp = chat.data.expires_at as string | null;
       const closed = !!exp && new Date(exp).getTime() <= Date.now();
-      setS({ messages, opened_at: chat.data.opened_at as string | null, expires_at: exp, closed, seen_at: p?.other_read_at ?? null, typing: !closed && !!p?.other_typing });
+      setS({ messages, opened_at: chat.data.opened_at as string | null, expires_at: exp, closed, kept, seen_at: p?.other_read_at ?? null, typing: !closed && !!p?.other_typing });
     } catch {
       const n = await chatSnapshot(chatId).catch(() => null);
       if (n) setS(n);
@@ -95,6 +101,25 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
   useEffect(() => {
     refreshRef.current = refresh;
   });
+
+  // La primera vez que entras a un chat te explicamos que es temporal.
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem('vy-chat-howto') && !initial.kept) {
+        localStorage.setItem('vy-chat-howto', '1');
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setHowto(true);
+      }
+    } catch {}
+  }, [initial.kept]);
+
+  // Si la otra persona acaba de darte ❤️ y ya se lo habías dado tú: ¡os gustáis!
+  useEffect(() => {
+    if (s.kept && !wasKept.current) {
+      wasKept.current = true;
+      setBurst(true);
+    }
+  }, [s.kept]);
 
   /** Solo «Visto» y «escribiendo»: una consulta mínima. */
   const peek = async () => {
@@ -235,7 +260,9 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
   };
 
   const timer = left(s.expires_at, now);
-  const urgent = !!s.expires_at && new Date(s.expires_at).getTime() - now < 30 * 60_000;
+  const remaining = s.expires_at ? Math.max(0, new Date(s.expires_at).getTime() - now) : 0;
+  const urgent = !!s.expires_at && remaining < 30 * 60_000;
+  const pct = s.expires_at ? Math.min(1, remaining / CHAT_MS) : 1;
 
   return (
     <div className="ig">
@@ -244,25 +271,43 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
         <Link className="ig-who" href={contactId ? `/contactos/${contactId}` : '/chats'}>
           <Avatar name={name} photoUrl={photo} />
           <span>
-            <b>{name}</b>
+            <b>{name}{s.kept && ' 💘'}</b>
             <small className={s.typing ? 'typing' : ''}>
-              {s.typing ? 'Escribiendo…' : closed ? 'Chat cerrado' : timer ? `Se borra en ${timer}` : 'Chat de la noche'}
+              {s.typing ? 'Escribiendo…' : s.kept ? 'Os gustáis · el chat se queda' : closed ? 'Chat cerrado' : timer ? `Se borra en ${timer}` : 'Chat de 3 horas'}
             </small>
           </span>
         </Link>
         {!closed && (
           <button type="button" className="icobtn ig-ad" onClick={() => setSnap(true)} aria-label={`Foto juntos con ${first}`} title="Foto juntos"><Icon name="camera" /></button>
         )}
+        <LikeButton
+          variant="icon"
+          otherId={otherId}
+          name={name}
+          photo={photo}
+          initial={{ liked: like.liked || !!s.kept, mutual: like.mutual || !!s.kept }}
+          onChange={(r) => {
+            if (r.mutual) {
+              wasKept.current = true;
+              setS((cur) => ({ ...cur, kept: true, expires_at: null, closed: false }));
+            }
+          }}
+        />
       </header>
-      {!closed && (
+      {s.kept ? (
+        <div className="ig-expire kept" role="note">
+          <span className="ig-ring kept" aria-hidden>💘</span>
+          <span><b>Os gustáis.</b> Este chat ya no se borra: es vuestro.</span>
+        </div>
+      ) : !closed && (
         <div className={`ig-expire ${urgent ? 'urgent' : ''}`} role="note">
-          <Icon name="clock" size={15} />
+          <span className="ig-ring" style={{ ['--p' as string]: pct }} aria-hidden><Icon name="clock" size={14} /></span>
           <span>
             {timer
-              ? <>Este chat se cierra en <b>{timer}</b> y se borra todo.{urgent ? ' Aprovechad mientras estéis cerca.' : ''}</>
-              : <>Este chat se cierra <b>unas horas después del primer mensaje</b> y se borra todo.</>}
+              ? <>Os quedan <b>{timer}</b>. Después se borra todo, salvo que os deis ❤️ los dos.</>
+              : <><b>Chat temporal:</b> cuando alguien escriba, tenéis 3 horas. Si os dais ❤️ los dos, se queda.</>}
           </span>
-          <button type="button" className="ig-snap" onClick={() => setSnap(true)}>📸 Foto juntos</button>
+          <button type="button" className="ig-how" onClick={() => setHowto(true)} aria-label="Cómo funciona">?</button>
         </div>
       )}
 
@@ -278,9 +323,11 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
           <Avatar name={name} photoUrl={photo} size="lg" />
           <b>{name}</b>
           <p>
-            {closed
-              ? 'La noche terminó: el chat se cerró y se borró, como estaba previsto. Seguís conectados en vuestra agenda.'
-              : 'Chat de una sola noche: dura unas horas y después se borra todo. Si estáis cerca, sacaos una foto juntos: se queda guardada en su ficha.'}
+            {s.kept
+              ? `Tú y ${first} os gustáis. Este chat ya no caduca.`
+              : closed
+                ? 'Se acabó el tiempo: el chat se cerró y se borró, como estaba previsto. Seguís guardados en vuestra agenda.'
+                : `Tenéis 3 horas desde el primer mensaje para conoceros. Si al final os gustáis, daos ❤️ los dos y el chat se queda. Si estáis cerca, sacaos una foto juntos: esa no se borra nunca.`}
           </p>
         </div>
 
@@ -322,7 +369,7 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
 
       {err && <p className="ig-err" role="alert">{err}</p>}
       {closed ? (
-        <div className="ig-closed"><Icon name="clock" size={16} /> La noche terminó. Podréis abrir otro chat otro día.</div>
+        <div className="ig-closed"><Icon name="clock" size={16} /> Se acabó el tiempo. Si os veis otra noche, podréis abrir otro chat.</div>
       ) : (
         <form
           className="ig-in"
@@ -361,6 +408,20 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial }: {
           <PhotoTogether partner={{ id: otherId, name, connected: true }} title="Foto juntos" />
         </Sheet>
       )}
+
+      {howto && (
+        <Sheet title="Así funciona el chat" onClose={() => setHowto(false)}>
+          <ul className="howto">
+            <li><span>⏳</span><span><b>Dura 3 horas</b> desde el primer mensaje. Después se borra todo: mensajes y fotos.</span></li>
+            <li><span>❤️</span><span><b>Dale ❤️ si te gusta.</b> Es secreto: {first} solo se entera si también te lo da.</span></li>
+            <li><span>💘</span><span><b>Si os gustáis los dos</b>, el chat se queda para siempre.</span></li>
+            <li><span>📸</span><span><b>La foto juntos no se borra nunca</b>: se guarda en su ficha y en Recuerdos.</span></li>
+          </ul>
+          <button type="button" className="btn acc wide" onClick={() => setHowto(false)}>Entendido</button>
+        </Sheet>
+      )}
+
+      {burst && <MatchBurst name={name} photo={photo} onClose={() => setBurst(false)} />}
 
       {zoom && (
         <button type="button" className="ig-zoom" onClick={() => setZoom(null)} aria-label="Cerrar foto">

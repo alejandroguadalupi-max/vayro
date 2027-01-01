@@ -153,3 +153,29 @@ export async function toggleInterest(prev: InterestResult, fd: FormData): Promis
   revalidatePath('/', 'layout');
   return { marked: true, mutual: !!data };
 }
+
+export type LikeState = { liked: boolean; mutual: boolean; error?: string };
+
+/** ❤️ a una persona que tienes guardada. Si ella también te lo ha dado, os gustáis (y vuestro chat se queda). */
+export async function setLike(other: string, on: boolean): Promise<LikeState> {
+  await requireProfile();
+  if (!/^[0-9a-f-]{36}$/i.test(other)) return { liked: !on, mutual: false, error: 'No se pudo guardar.' };
+  const supabase = await createClient();
+  if (!on) {
+    const r = await supabase.rpc('unmark_interest', { p_to: other });
+    if (r.error) await supabase.from('interests').delete().eq('to_id', other);
+    revalidatePath('/contactos');
+    return { liked: false, mutual: false };
+  }
+  const { data, error } = await supabase.rpc('mark_interest', { p_to: other });
+  if (error) {
+    return {
+      liked: false,
+      mutual: false,
+      error: error.message.includes('rate_limited') ? 'Has dado muchos ❤️ hoy. Vuelve mañana.' : error.message.includes('not_connected') ? 'Solo puedes darle ❤️ a gente que tienes guardada.' : 'No se pudo guardar. Inténtalo de nuevo.',
+    };
+  }
+  revalidatePath('/contactos');
+  revalidatePath('/chats');
+  return { liked: true, mutual: !!data };
+}

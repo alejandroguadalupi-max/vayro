@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon';
 import { Submit } from '@/components/Submit';
 import { requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
+import { myLikes } from '@/lib/likes';
 import { dayDiff, localDate, normText, relativeDay, type ContactRow } from '@/lib/contacts';
 import { acceptRequest, blockRequest, ignoreRequest } from '../actions';
 
@@ -12,18 +13,23 @@ export const metadata: Metadata = { title: 'Contactos' };
 
 type Req = { id: string; kind: 'lite' | 'tap'; view: string | null; name: string; instagram: string; phone: string; message: string; created_at: string };
 
-type Li = Pick<ContactRow, 'id' | 'name' | 'met_on' | 'note'> & { photo: string | null };
+type Li = Pick<ContactRow, 'id' | 'name' | 'met_on' | 'note' | 'linked_profile_id'> & { photo: string | null };
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; bloqueado?: string }> }) {
   const me = await requireProfile('/contactos');
   const sp = await searchParams;
   const q = sp.q ?? '';
   const supabase = await createClient();
-  const [{ data, error }, reqs] = await Promise.all([
+  const [{ data, error }, reqs, likes] = await Promise.all([
     // Solo lo que pinta la lista: sin la tarjeta entera de cada persona (pesa mucho con cientos).
-    supabase.from('contacts').select('id,name,met_on,note,photo:card->>photoUrl').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000),
+    supabase.from('contacts').select('id,name,met_on,note,linked_profile_id,photo:card->>photoUrl').order('met_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000),
     supabase.from('exchange_requests').select('id,kind,view,name,instagram,phone,message,created_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(30),
+    myLikes(supabase),
   ]);
+  const heart = (c: Li) => {
+    const l = c.linked_profile_id ? likes.get(c.linked_profile_id) : undefined;
+    return l ? (l.mutual ? ' 💘' : ' ❤️') : '';
+  };
   if (error) throw new Error('No se pudo cargar la agenda.');
   const all = (data ?? []) as Li[];
   const requests = (reqs.data ?? []) as Req[];
@@ -106,7 +112,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                     return (
                       <Link className="li" key={c.id} href={`/contactos/${c.id}`} style={{ textDecoration: 'none' }}>
                         <Avatar name={c.name} photoUrl={c.photo ?? null} />
-                        <span className="t"><b>{c.name}</b><span>{relativeDay(c.met_on, today)}</span></span>
+                        <span className="t"><b>{c.name}{heart(c)}</b><span>{relativeDay(c.met_on, today)}</span></span>
                         <Icon name="chev" />
                       </Link>
                     );

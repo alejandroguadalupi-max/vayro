@@ -5,7 +5,7 @@ import { requireProfile } from '@/lib/dal';
 import { kmBetween, norm, type Venue } from '@/lib/geo';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { osmVenues } from '@/lib/venues';
+import { inGC, zoneOf } from '@/lib/gc';
 
 export type Vis = 'anon' | 'friends' | 'all';
 export type PlanResult = { ok: true; venue?: Venue } | { ok: false; error: string };
@@ -16,19 +16,12 @@ const MISSING = 'Falta un paso en la base de datos para poder guardar planes.';
 const isMissing = (code?: string) => code === 'PGRST202' || code === 'PGRST205' || code === '42883' || code === '42P01';
 const okCoords = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 
-/**
- * Se asegura de que la discoteca existe en la base de datos. Las de OpenStreetMap se
- * comprueban contra OpenStreetMap (nombre y posición salen de allí, no del navegador).
- */
+/** La discoteca tiene que existir ya en la base de datos (las de la isla vienen cargadas). */
 async function ensureVenue(v: Venue): Promise<Venue | null> {
-  const admin = createAdminClient();
-  const { data: have } = await admin.from('venues').select('id,name,lat,lng').eq('id', v.id).maybeSingle();
-  if (have) return have as Venue;
-  if (!/^osm:[nwr]\d{1,15}$/.test(v.id) || !okCoords(v.lat, v.lng)) return null;
-  const real = (await osmVenues(v.lat, v.lng)).find((x) => x.id === v.id);
-  if (!real) return null;
-  const { error } = await admin.from('venues').upsert(real, { onConflict: 'id', ignoreDuplicates: true });
-  return error ? null : real;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from('venues').select('id,name,lat,lng').eq('id', v.id).maybeSingle();
+  if (error) throw error;
+  return (data as Venue | null) ?? null;
 }
 
 export async function savePlan(night: string, venue: Venue, vis: Vis): Promise<PlanResult> {
@@ -47,6 +40,7 @@ export async function savePlan(night: string, venue: Venue, vis: Vis): Promise<P
   if (error) return { ok: false, error: isMissing(error.code) ? MISSING : 'No se pudo guardar tu plan.' };
   if (data === 'date') return { ok: false, error: 'Solo puedes apuntar planes de las próximas dos semanas.' };
   if (data !== 'ok') return { ok: false, error: 'No se pudo guardar tu plan.' };
+  revalidatePath('/salir');
   revalidatePath('/panel');
   return { ok: true, venue: v };
 }
@@ -57,6 +51,7 @@ export async function setPlanVisibility(night: string, vis: Vis): Promise<PlanRe
   const supabase = await createClient();
   const { error } = await supabase.rpc('set_plan_visibility', { p_night: night, p_vis: vis });
   if (error) return { ok: false, error: 'No se pudo cambiar.' };
+  revalidatePath('/salir');
   revalidatePath('/panel');
   return { ok: true };
 }
@@ -67,6 +62,7 @@ export async function clearPlan(night: string): Promise<PlanResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('clear_plan', { p_night: night });
   if (error) return { ok: false, error: 'No se pudo quitar tu plan.' };
+  revalidatePath('/salir');
   revalidatePath('/panel');
   return { ok: true };
 }
@@ -80,6 +76,7 @@ export async function addVenue(name: string, lat: number, lng: number): Promise<
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 80);
   if (clean.length < 2) return { ok: false, error: 'Escribe el nombre de la discoteca.' };
   if (!okCoords(lat, lng)) return { ok: false, error: 'Marca la discoteca en el mapa.' };
+  if (!inGC(lat, lng)) return { ok: false, error: 'De momento Vayro solo está en Gran Canaria.' };
   const key = norm(clean);
   const same = (v: Venue) => {
     const k = norm(v.name);
@@ -89,17 +86,14 @@ export async function addVenue(name: string, lat: number, lng: number): Promise<
   const d = 0.01;
   const { data: near, error: e1 } = await admin.from('venues').select('id,name,lat,lng').gte('lat', lat - d).lte('lat', lat + d).gte('lng', lng - d * 1.5).lte('lng', lng + d * 1.5);
   if (e1) return { ok: false, error: isMissing(e1.code) ? MISSING : 'No se pudo añadir.' };
-  const dup = ((near ?? []) as Venue[]).find(same) ?? (await osmVenues(lat, lng)).find(same);
-  if (dup) {
-    await admin.from('venues').upsert(dup, { onConflict: 'id', ignoreDuplicates: true });
-    return { ok: true, venue: dup };
-  }
+  const dup = ((near ?? []) as Venue[]).find(same);
+  if (dup) return { ok: true, venue: dup };
   // Límite para evitar spam: 5 discotecas nuevas por persona y día.
   const since = new Date(Date.now() - 864e5).toISOString();
   const { count } = await admin.from('venues').select('id', { count: 'exact', head: true }).eq('created_by', me.id).gte('created_at', since);
   if ((count ?? 0) >= 5) return { ok: false, error: 'Ya has añadido 5 discotecas hoy. Prueba mañana.' };
   const v: Venue = { id: `vy:${crypto.randomUUID()}`, name: clean, lat, lng };
-  const { error } = await admin.from('venues').insert({ ...v, created_by: me.id });
+  const { error } = await admin.from('venues').insert({ ...v, created_by: me.id, kind: 'disco', zone: zoneOf(lat, lng) });
   if (error) return { ok: false, error: 'No se pudo añadir.' };
   return { ok: true, venue: v };
 }

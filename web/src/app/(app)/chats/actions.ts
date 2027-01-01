@@ -11,6 +11,8 @@ export type ChatSnapshot = {
   opened_at: string | null;
   expires_at: string | null;
   closed: boolean;
+  /** Os gustáis los dos: el chat no caduca. */
+  kept?: boolean;
   /** Hasta cuándo ha leído la otra persona (para el «Visto»). */
   seen_at: string | null;
   typing: boolean;
@@ -30,7 +32,9 @@ export async function chatSnapshot(chatId: string): Promise<ChatSnapshot | null>
   const me = await getUserId();
   if (!me) return null;
   const supabase = await createClient();
-  const { data: c } = await supabase.from('chats').select('id, opened_at, expires_at').eq('id', chatId).maybeSingle();
+  let { data: c } = await supabase.from('chats').select('id, opened_at, expires_at, kept').eq('id', chatId).maybeSingle();
+  // Sin la última migración no existe "kept".
+  if (!c) c = (await supabase.from('chats').select('id, opened_at, expires_at').eq('id', chatId).maybeSingle()).data as typeof c;
   if (!c) return null;
   const closed = !!c.expires_at && new Date(c.expires_at as string).getTime() <= Date.now();
   const [{ data }, peer] = await Promise.all([
@@ -45,6 +49,7 @@ export async function chatSnapshot(chatId: string): Promise<ChatSnapshot | null>
     opened_at: c.opened_at as string | null,
     expires_at: c.expires_at as string | null,
     closed,
+    kept: !!(c as { kept?: boolean }).kept,
     seen_at: peer?.other_read_at ?? null,
     typing: !closed && !!peer?.other_typing,
     messages: rows.map((r) => ({ id: r.id as string, mine: r.sender_id === me, body: r.body as string, photo: r.photo_path ? urls.get(r.photo_path as string) ?? null : null, at: r.created_at as string })),

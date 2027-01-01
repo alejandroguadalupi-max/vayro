@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { Avatar } from '@/components/Avatar';
 import { ContactName } from '@/components/ContactName';
 import { Icon } from '@/components/Icon';
+import { LikeButton } from '@/components/LikeButton';
+import { myLikes } from '@/lib/likes';
 import { PhotoTogether } from '@/components/PhotoTogether';
 import { Submit } from '@/components/Submit';
 import { asStyle, themeOf } from '@/lib/cardstyle';
@@ -28,7 +30,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   if (!data) notFound();
   const c = data as ContactRow;
   const other = c.linked_profile_id;
-  const [connected, mems] = other
+  const [connected, mems, likes] = other
     ? await Promise.all([
         supabase.rpc('vy_connected_with', { p_other: other }).then((r) => r.data === true),
         supabase
@@ -39,8 +41,10 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           .order('created_at', { ascending: false })
           .limit(50)
           .then((r) => (r.data ?? []) as Mem[]),
+        myLikes(supabase),
       ])
-    : [false, [] as Mem[]];
+    : [false, [] as Mem[], null];
+  const like = other ? likes?.get(other) : undefined;
   // Fotos: las mías siempre; las suyas, cuando las acepto (se aceptan en Recuerdos).
   // En la ficha solo sale la última; todas están en Recuerdos.
   const photos = mems.filter((m) => m.created_by === me.id || m.photo_ok);
@@ -74,21 +78,13 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         </Link>
       )}
 
-      {nuevo === '1' && other && (
-        <Link className="hruleta" href={`/ruleta?c=${c.id}`}>
-          <span className="hruleta-wheel" aria-hidden />
-          <span>
-            <b>Girad la ruleta</b>
-            <small>Un reto picante para los dos, ahora que estáis juntos.</small>
-          </span>
-          <Icon name="chev" />
-        </Link>
+      {other && connected && (
+        <LikeButton otherId={other} name={c.name} photo={c.card?.photoUrl ?? null} initial={{ liked: !!like, mutual: !!like?.mutual }} />
       )}
 
       {other && (connected ? (
         <div className="cacts">
-          <form action={openChat}><input type="hidden" name="other" value={other} /><Submit className="btn sec wide" pendingText="Abriendo…"><Icon name="chat" />Mensaje</Submit></form>
-          <Link className="btn sec" href={`/ruleta?c=${c.id}`}>😈 Ruleta</Link>
+          <form action={openChat}><input type="hidden" name="other" value={other} /><Submit className="btn acc wide" pendingText="Abriendo…"><Icon name="chat" />Escribirle</Submit></form>
         </div>
       ) : (
         <p className="notice" style={{ marginTop: 16 }}>Cuando {first} acepte tu tarjeta podréis chatear. Ya le ha llegado un aviso.</p>

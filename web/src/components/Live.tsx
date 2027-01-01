@@ -255,7 +255,7 @@ function ToastView({ t, onClose, onGo }: { t: Toast; onClose: () => void; onGo: 
                 if (r.ok) {
                   setDone(`Conectados con ${(r.name ?? t.name).split(' ')[0]}`);
                   navigator.vibrate?.([20, 40, 20]);
-                  // A su ficha: ponerle nombre y girar la ruleta.
+                  // A su ficha: ponerle nombre y darle ❤️ si te gusta.
                   if (r.contactId) router.push(`/contactos/${r.contactId}?nuevo=1`);
                   else router.refresh();
                   window.setTimeout(onClose, 2500);

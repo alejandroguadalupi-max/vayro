@@ -97,8 +97,8 @@ function Exchange({ p, viewer }: { p: Props; viewer: Extract<Viewer, { kind: 'me
         {s.contactId && !s.already && <ContactName id={s.contactId} initial={p.name} ask as="b" />}
         {s.contactId && (
           <div className="xdone-go">
-            <Link className="btn acc wide" href={`/ruleta?c=${s.contactId}`}>😈 Girad la ruleta</Link>
-            <Link className="btn sec wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Ir a su ficha'}<Icon name="chev" /></Link>
+            <Link className="btn acc wide" href={`/contactos/${s.contactId}`}>{s.already ? 'Ver su ficha' : 'Ir a su ficha'}<Icon name="chev" /></Link>
+            {!s.already && <p className="small mute" style={{ textAlign: 'center' }}>Cuando acepte, tendréis un chat de 3 horas. Si os dais ❤️ los dos, se queda.</p>}
           </div>
         )}
       </div>
@@ -159,8 +159,7 @@ export function PublicActions(p: Props) {
           <span className="small mute" style={{ display: 'block', marginTop: 2 }}>Desde el {new Date(p.saved.since).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}</span>
         </p>
         <div className="xdone-go">
-          <Link className="btn acc wide" href={`/ruleta?c=${p.saved.id}`}>😈 Girad la ruleta</Link>
-          <Link className="btn sec wide" href={`/contactos/${p.saved.id}`}>Ver su ficha<Icon name="chev" /></Link>
+          <Link className="btn acc wide" href={`/contactos/${p.saved.id}`}>Ver su ficha<Icon name="chev" /></Link>
         </div>
       </div>
     );
