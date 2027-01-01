@@ -1029,7 +1029,7 @@ header.top{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .mychar-k{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--night)}
 
 /* Logotipo (PNG como máscara: toma el color del texto) */
-.logo-mark{display:inline-block;aspect-ratio:1040/285;background:currentColor;flex:none;
+.logo-mark{display:inline-block;aspect-ratio:1034/284;background:currentColor;flex:none;
   -webkit-mask:url(/logo.png) center/contain no-repeat;mask:url(/logo.png) center/contain no-repeat}
 .logo{color:var(--ink)}
 
@@ -2938,3 +2938,8 @@ b.cname-t{font-size:20px;font-family:var(--ft)}
 .gt{margin-top:0;border-top:0;padding-top:0}
 .gn-me-t b{color:var(--ink)}
 .gn-me.out .gn-me-t b{color:var(--soft)}
+
+/* ---- Logo en color (fondo transparente). Sobre fondo claro, silueta del color del texto. ---- */
+.logo-mark{-webkit-mask-image:url(/logo-mask.png);mask-image:url(/logo-mask.png)}
+:root[data-mode="night"] .logo-mark,:root[data-theme="dark"] .logo-mark{background:url(/logo.png) center/contain no-repeat;-webkit-mask:none;mask:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo-mark{background:url(/logo.png) center/contain no-repeat;-webkit-mask:none;mask:none}}
