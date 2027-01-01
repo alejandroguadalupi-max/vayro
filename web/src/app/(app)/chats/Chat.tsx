@@ -35,7 +35,7 @@ const SELECT = 'id,sender_id,body,photo_path,created_at';
  * El chat habla directamente con la base de datos desde el móvil (sin pasar por el servidor de la web):
  * los mensajes llegan al instante por tiempo real y se envían en una sola petición.
  */
-export function Chat({ chatId, me, name, photo, otherId, contactId, initial, like }: { chatId: string; me: string; name: string; photo: string | null; otherId: string; contactId: string | null; initial: ChatSnapshot; like: { liked: boolean; mutual: boolean } }) {
+export function Chat({ chatId, me, name, photo, otherId, contactId, initial, like, plan = null }: { plan?: string | null; chatId: string; me: string; name: string; photo: string | null; otherId: string; contactId: string | null; initial: ChatSnapshot; like: { liked: boolean; mutual: boolean } }) {
   const [s, setS] = useState(initial);
   const [burst, setBurst] = useState(false);
   const [howto, setHowto] = useState(false);
@@ -280,6 +280,7 @@ export function Chat({ chatId, me, name, photo, otherId, contactId, initial, lik
             <small className={s.typing ? 'typing' : ''}>
               {s.typing ? 'Escribiendo…' : closed ? 'Chat cerrado' : timer ? `Se borra en ${timer}` : 'Gira la ruleta para empezar'}
             </small>
+            {plan && <small className="ig-plan"><Icon name="pin" size={11} />{plan}</small>}
           </span>
         </Link>
         {!closed && (

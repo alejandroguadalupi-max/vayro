@@ -6,7 +6,7 @@ import { addDays, defaultNight } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/server';
 import type { FeedItem } from '@/components/Stories';
 import type { Vis } from './actions';
-import { Salir, type Crew, type Crush, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
+import { Salir, type Crew, type Crush, type Party, type Friend, type MyPlan, type NightRow, type Spot, type WeekRow } from './Salir';
 
 export const metadata: Metadata = { title: 'Salir' };
 
@@ -22,7 +22,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
   const night = sp.n && /^\d{4}-\d{2}-\d{2}$/.test(sp.n) && sp.n >= today && sp.n <= until ? sp.n : defaultNight(today);
   const supabase = await createClient();
 
-  const [venues, week, mine, friends, leagues, tonight, feed, crush] = await Promise.all([
+  const [venues, week, mine, friends, leagues, tonight, feed, crush, nights] = await Promise.all([
     supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo,tickets_url,tags').limit(2000)
       .then((r) => (r.error ? supabase.from('venues').select('id,name,lat,lng,kind,zone,featured,promo').limit(2000) : r)),
     supabase.rpc('island_nights', { p_from: today, p_to: until }),
@@ -32,6 +32,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
     supabase.rpc('night_venues', { p_night: night, p_lat: LPA_CENTER.lat, p_lng: LPA_CENTER.lng, p_km: LPA_KM }),
     supabase.rpc('status_feed'),
     supabase.rpc('night_crush', { p_night: night }),
+    supabase.from('venue_nights').select('venue_id,weekday,night,title,blurb,music,starts,price').or(`night.is.null,night.gte.${today}`).limit(500),
   ]);
 
   // De momento, solo Las Palmas de Gran Canaria.
@@ -71,6 +72,7 @@ export default async function SalirPage({ searchParams }: { searchParams: Promis
       hasLeague={lgs.length > 0}
       leagueName={lgs.length === 1 ? lgs[0].name : null}
       crew={crew}
+      parties={(nights.error ? [] : nights.data ?? []) as Party[]}
       initialNight={{ night, rows: ((tonight.error ? [] : tonight.data ?? []) as NightRow[]).filter((r) => inLpa.has(r.venue_id)), crush: (crush.error ? [] : crush.data ?? []) as Crush[] }}
       feed={(feed.error ? [] : feed.data ?? []) as FeedItem[]}
       me={{ id: me.id, name: (me.display_name || me.handle).split(' ')[0], photo: me.photo_url }}

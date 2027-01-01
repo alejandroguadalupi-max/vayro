@@ -4,6 +4,8 @@ import { Avatar } from '@/components/Avatar';
 import { MatchMark } from '@/components/LikeButton';
 import { Icon } from '@/components/Icon';
 import { requireProfile } from '@/lib/dal';
+import { localDate } from '@/lib/contacts';
+import { addDays, nightChip } from '@/lib/plans';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { myLikes } from '@/lib/likes';
@@ -41,11 +43,14 @@ function ago(iso: string, now: number) {
 }
 
 export default async function ChatsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  await requireProfile('/chats');
+  const me = await requireProfile('/chats');
+  const today = localDate(me.timezone);
   const { error } = await searchParams;
   await cleanup();
   const supabase = await createClient();
-  const [{ data: chatData, error: ce }, { data: conn }, likes] = await Promise.all([supabase.rpc('my_chats'), supabase.rpc('my_connections'), myLikes(supabase)]);
+  const [{ data: chatData, error: ce }, { data: conn }, likes, cp] = await Promise.all([supabase.rpc('my_chats'), supabase.rpc('my_connections'), myLikes(supabase), supabase.rpc('chat_plans', { p_from: today, p_to: addDays(today, 6) })]);
+  // A dónde sale cada uno (si lo deja ver): la próxima noche de esta semana.
+  const plans = new Map(((cp.error ? [] : cp.data ?? []) as { other_id: string; night: string; venue: string }[]).map((p) => [p.other_id, p]));
   const now = new Date().getTime();
   // Os gustáis (es mutuo): solo es un aviso; el chat caduca igual.
   const kept = (r: Row) => !!likes.get(r.other_id)?.mutual;
@@ -116,7 +121,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                   <Link key={r.chat_id} href={`/chats/${r.chat_id}`} className={`igrow ${unread ? 'unread' : ''} ${open ? '' : 'off'}`}>
                     <span className={`ring ${unread ? 'on' : ''}`}><Avatar name={r.other_name} photoUrl={r.other_photo} size="md" /></span>
                     <span className="t">
-                      <b>{r.other_name}{kept(r) && <> <MatchMark size={12} /></>}</b>
+                      <b>{r.other_name}{kept(r) && <> <MatchMark size={12} /></>}{plans.get(r.other_id) && <small className="igplan"><Icon name="pin" size={11} />{plans.get(r.other_id)!.venue}{plans.get(r.other_id)!.night === today ? '' : ` · ${nightChip(plans.get(r.other_id)!.night, today)}`}</small>}</b>
                       <span><span className="ell">{line}</span>{r.last_at && open && <span className="when"> · {ago(r.last_at, now)}</span>}</span>
                     </span>
                     {unread ? <i className="udot" aria-label="Sin leer" /> : null}

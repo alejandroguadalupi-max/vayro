@@ -1,6 +1,5 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Avatar } from '@/components/Avatar';
@@ -8,19 +7,18 @@ import { Icon } from '@/components/Icon';
 import { MatchMark } from '@/components/LikeButton';
 import { Sheet } from '@/components/Sheet';
 import { StoryRow, StoryViewer, type FeedItem, type Who } from '@/components/Stories';
-import type { Spot as MapSpot } from '@/components/GCMap';
-import { directions, LPA_CENTER, LPA_KM, type ZoneId } from '@/lib/gc';
+import { directions, LPA_CENTER, LPA_KM } from '@/lib/gc';
 import { norm, type Venue } from '@/lib/geo';
 import { addDays, nightChip, nightPhrase } from '@/lib/plans';
 import { createClient } from '@/lib/supabase/client';
 import { acceptConsent, blockPerson, clearPlan, reportPerson, savePlan, setPlanVisibility, type Vis } from './actions';
 
-const GCMap = dynamic(() => import('@/components/GCMap').then((m) => m.GCMap), { ssr: false, loading: () => <div className="gcm loading" /> });
-
 export type Spot = Venue & { zone: string; club: boolean; featured: boolean; promo: string; tickets_url: string; addr: string; what: string };
 /** Un colega de tu liga y a cuánta gente ha conocido este mes. */
 export type Crew = { id: string; name: string; photo: string | null; points: number };
 /** Un sitio del buscador (OpenStreetMap). */
+/** La fiesta de una noche (por día de la semana o fecha concreta). */
+export type Party = { venue_id: string; weekday: number | null; night: string | null; title: string; blurb: string; music: string; starts: string; price: string };
 type Place = { id: string; name: string; lat: number; lng: number; addr: string; what: string };
 export type WeekRow = { night: string; venue_id: string; people: number };
 export type MyPlan = { night: string; vis: Vis; venue: Venue };
@@ -31,12 +29,10 @@ export type NightRow = { venue_id: string; name: string; lat: number; lng: numbe
 /** Alguien con quien es mutuo (os gustáis) y sale esa noche. */
 export type Crush = { profile_id: string; name: string; photo_url: string | null; venue_id: string; venue: string; together: boolean };
 
-const ZONE: ZoneId = 'lpa';
-
 const VIS: { id: Vis; t: string; d: string }[] = [
-  { id: 'all', t: 'Con mi nombre', d: 'Te ven con nombre y foto quienes también van a esa discoteca (y tu Liga)' },
-  { id: 'friends', t: 'Solo mi Liga', d: 'Tus amigos de la Liga te ven; para los demás eres un número más' },
-  { id: 'anon', t: 'Incógnito', d: 'Solo sumas al número. Si es mutuo con alguien y vais al mismo sitio, os veréis' },
+  { id: 'all', t: 'Con mi nombre', d: 'Te ven con nombre y foto quienes también van allí, tu Liga y la gente con la que tienes chat' },
+  { id: 'friends', t: 'Solo mi Liga', d: 'Solo te ven tus colegas de la Liga; para los demás sales con un apodo' },
+  { id: 'anon', t: 'Incógnito', d: 'Sales con un apodo. Si es mutuo con alguien y vais al mismo sitio, os veréis' },
 ];
 
 const readVis = (): Vis => {
@@ -56,6 +52,20 @@ function who(ps: Person[], hidden = 0): string {
   return `${n.slice(0, 2).join(', ')} y ${rest} más`;
 }
 
+/** Apodos para quien va en privado: no es su nombre, solo para poder contar caras. */
+const NICK = ['Lince', 'Neón', 'Cometa', 'Búho', 'Eclipse', 'Pantera', 'Aurora', 'Zorro', 'Nébula', 'Halcón', 'Marea', 'Orión', 'Brisa', 'Volcán', 'Lobo', 'Selva', 'Cobalto', 'Rayo', 'Sirena', 'Tigre'];
+function nicks(n: number, seed: string): string[] {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return Array.from({ length: n }, (_, i) => `${NICK[(h + i * 7) % NICK.length]}${i >= NICK.length ? ` ${Math.floor(i / NICK.length) + 1}` : ''}`);
+}
+
+/** La fiesta de esa noche: primero la de esa fecha, si no, la de ese día de la semana. */
+function partyFor(parties: Party[], venue: string, night: string): Party | null {
+  const wd = new Date(`${night}T12:00:00Z`).getUTCDay() || 7;
+  return parties.find((p) => p.venue_id === venue && p.night === night) ?? parties.find((p) => p.venue_id === venue && !p.night && p.weekday === wd) ?? null;
+}
+
 /** Resalta lo que has escrito dentro del nombre. */
 function Hl({ text, q }: { text: string; q: string }) {
   const i = norm(text).indexOf(norm(q));
@@ -64,20 +74,18 @@ function Hl({ text, q }: { text: string; q: string }) {
 }
 
 export function Salir({
-  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, initialNight, feed, me, consented, ready,
+  today, start, focus, spots, week, mine, friends, hasLeague, leagueName, crew, parties, initialNight, feed, me, consented, ready,
 }: {
   today: string; start: string; focus: string | null; spots: Spot[]; week: WeekRow[]; mine: MyPlan[]; friends: Friend[];
-  hasLeague: boolean; leagueName: string | null; crew: Crew[]; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
+  hasLeague: boolean; leagueName: string | null; crew: Crew[]; parties: Party[]; initialNight: { night: string; rows: NightRow[]; crush: Crush[] }; feed: FeedItem[]; me: Who; consented: boolean; ready: boolean;
 }) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today, i)), [today]);
   const [sel, setSel] = useState(start);
-  const zone = ZONE;
   const [cache, setCache] = useState<Record<string, NightRow[]>>({ [initialNight.night]: initialNight.rows });
   const [crushes, setCrushes] = useState<Record<string, Crush[]>>({ [initialNight.night]: initialNight.crush });
   const [weekRows, setWeekRows] = useState(week);
   const [plans, setPlans] = useState<Record<string, { venue: Venue; vis: Vis }>>(() => Object.fromEntries(mine.map((p) => [p.night, { venue: p.venue, vis: p.vis }])));
   const [open, setOpen] = useState<string | null>(focus);
-  const [all, setAll] = useState(false);
   const [q, setQ] = useState('');
   const [places, setPlaces] = useState<{ q: string; list: Place[] }>({ q: '', list: [] });
   const [extra, setExtra] = useState<Spot[]>([]);
@@ -166,12 +174,6 @@ export function Salir({
     return m;
   }, [weekRows]);
   const tonightTotal = rows ? rows.reduce((a, r) => a + r.people, 0) : totals.get(sel) ?? 0;
-
-  const mapSpots = useMemo<MapSpot[]>(() => allSpots.filter((s) => s.club || rowOf.has(s.id) || my?.venue.id === s.id || open === s.id).map((s) => {
-    const r = rowOf.get(s.id);
-    return { id: s.id, name: s.name, lat: s.lat, lng: s.lng, count: r?.people ?? 0, mine: my?.venue.id === s.id, hot: (r?.people ?? 0) >= 12, featured: s.featured };
-  }), [allSpots, rowOf, my, open]);
-
 
   const go = (venue: Venue, v: Vis = my?.vis ?? vis) => {
     // La primera vez que sales con tu nombre, lo aceptas expresamente (+18).
@@ -303,7 +305,7 @@ export function Salir({
   const list = useMemo(() => allSpots.filter((s) => s.club || rowOf.has(s.id) || my?.venue.id === s.id).sort((a, b) =>
     (rowOf.get(b.id)?.people ?? 0) - (rowOf.get(a.id)?.people ?? 0) || Number(!!b.tickets_url) - Number(!!a.tickets_url) || Number(b.featured) - Number(a.featured) || a.name.localeCompare(b.name)),
   [allSpots, rowOf, my]);
-  const shown = all ? list : list.slice(0, 8);
+  const top = list.slice(0, 5);
 
   return (
     <div className="wrap page salir so">
@@ -397,51 +399,44 @@ export function Salir({
 
       <section className="so-sec">
         <div className="so-sech">
-          <h2>{Phrase}</h2>
+          <h2>Lo más top {phrase}</h2>
           <small>{tonightTotal > 0 ? `${tonightTotal} ${tonightTotal === 1 ? 'persona sale' : 'personas salen'}` : 'Aún no sale nadie'}</small>
         </div>
         {rows === undefined ? (
           <div className="plskel" aria-hidden><span /><span /><span /></div>
         ) : (
-          <ul className="so-list">
-            {shown.map((s) => {
+          <ol className="so-top">
+            {top.map((s, k) => {
               const r = rowOf.get(s.id);
               const n = r?.people ?? 0;
               const mineHere = my?.venue.id === s.id;
               const faces = r?.names.slice(0, 3) ?? [];
               const hidden = r ? Math.max(0, r.people - r.names.length - (r.mine ? 1 : 0)) : 0;
-              const line = mineHere
-                ? (r && r.names.length ? `Vas tú · ${who(r.names, hidden)}` : 'Vas tú')
-                : r && r.names.length ? who(r.names, hidden)
-                : n ? `${n} ${n === 1 ? 'persona va' : 'personas van'}`
-                : s.addr || 'Las Palmas';
+              const pt = partyFor(parties, s.id, sel);
+              const about = pt ? [pt.title, pt.music].filter(Boolean).join(' · ') : s.promo || s.what || s.addr || 'Las Palmas';
+              const line = mineHere ? (r && r.names.length ? `Vas tú, ${who(r.names, hidden)}` : 'Vas tú')
+                : r && r.names.length ? `${who(r.names, hidden)} ${n === 1 ? 'va' : 'van'}`
+                : n ? `${n} ${n === 1 ? 'persona va' : 'personas van'}` : 'Aún no va nadie';
               return (
                 <li key={s.id} className={mineHere ? 'me' : ''}>
-                  <button type="button" className="so-row" onClick={() => setOpen(s.id)}>
-                    <span className="so-row-t"><b>{s.name}</b><small>{line}</small></span>
-                    {faces.length > 0 && (
-                      <span className="so-faces" aria-hidden>{faces.map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />)}</span>
-                    )}
-                    {n > 0 && <span className="so-n">{n}</span>}
+                  <button type="button" className="so-topb" onClick={() => setOpen(s.id)}>
+                    <span className="so-rank">{k + 1}</span>
+                    <span className="so-top-t">
+                      <b>{s.name}</b>
+                      <span className="so-about">{about}</span>
+                      <small>
+                        {faces.length > 0 && <span className="so-faces" aria-hidden>{faces.map((p, x) => <Avatar key={p.id ?? x} name={p.name} photoUrl={p.photo} />)}</span>}
+                        {line}
+                      </small>
+                    </span>
+                    <Icon name="chev" size={16} />
                   </button>
-                  {s.tickets_url && <a className="so-tix" href={s.tickets_url} target="_blank" rel="noopener sponsored">Entradas</a>}
                 </li>
               );
             })}
-          </ul>
+          </ol>
         )}
-        {list.length > 8 && (
-          <button type="button" className="so-more" onClick={() => setAll((x) => !x)} aria-expanded={all}>
-            {all ? 'Ver menos' : `Ver todos (${list.length})`}
-          </button>
-        )}
-      </section>
-
-      <section className="so-sec">
-        <div className="so-sech"><h2>Mapa</h2></div>
-        <div className="sl-map so-map">
-          <GCMap spots={mapSpots} selected={open} onPick={setOpen} zone={zone} />
-        </div>
+        <p className="so-foot">¿Vas a otro sitio? Búscalo arriba.</p>
       </section>
 
       <section className="so-sec">
@@ -484,7 +479,10 @@ export function Salir({
         <VenueSheet
           spot={openSpot}
           row={rowOf.get(openSpot.id) ?? null}
-          week={days.map((d) => ({ d, label: nightChip(d, today), n: weekRows.find((w) => w.night === d && w.venue_id === openSpot.id)?.people ?? 0, on: d === sel }))}
+          party={partyFor(parties, openSpot.id, sel)}
+          night={sel}
+          stories={feed.filter((f) => !f.mine && f.venue === openSpot.name)}
+          onStory={(w) => setStory(w)}
           phrase={phrase}
           mine={my?.venue.id === openSpot.id}
           otherPlan={my && my.venue.id !== openSpot.id ? my.venue.name : null}
@@ -571,63 +569,96 @@ function VisPick({ value, onChange, compact = false }: { value: Vis; onChange: (
   );
 }
 
-/** Ficha de una discoteca: entradas, quién va (si tú también vas), la semana, apuntarse, cómo llegar y compartir. */
+/** Ficha de un sitio: la fiesta de esa noche, estados desde allí, quién va y apuntarse. */
 function VenueSheet({
-  spot, row, week, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, err, onClose,
+  spot, row, party, night, stories, onStory, phrase, mine, otherPlan, vis, onVis, pending, friends, crush, onGo, onDrop, onShare, onPerson, err, onClose,
 }: {
-  spot: Spot; row: NightRow | null; week: { d: string; label: string; n: number; on: boolean }[]; phrase: string; mine: boolean; otherPlan: string | null;
+  spot: Spot; row: NightRow | null; party: Party | null; night: string; stories: FeedItem[]; onStory: (w: Who) => void; phrase: string; mine: boolean; otherPlan: string | null;
   vis: Vis; onVis: (v: Vis) => void; pending: boolean; friends: Friend[]; crush: Crush[]; onGo: () => void; onDrop: () => void; onShare: () => void;
   onPerson: (p: Person) => void; err: string; onClose: () => void;
 }) {
+  const [more, setMore] = useState(false);
   const n = row?.people ?? 0;
   const people = row?.names ?? [];
   const hidden = row ? Math.max(0, row.people - people.length - (row.mine ? 1 : 0)) : 0;
-  const max = Math.max(1, ...week.map((w) => w.n));
+  const mates = new Set(friends.map((f) => f.profile_id));
+  // Con nombre primero (tu liga delante), luego los que van en privado con apodo.
+  const named = [...people].sort((a, b) => Number(mates.has(b.id ?? '')) - Number(mates.has(a.id ?? '')) || Number(!!b.st) - Number(!!a.st));
+  const anon = nicks(hidden, `${spot.id}${night}`);
+  const total = named.length + anon.length;
+  const LIMIT = 8;
+  const showNamed = more ? named : named.slice(0, LIMIT);
+  const showAnon = more ? anon : anon.slice(0, Math.max(0, LIMIT - showNamed.length));
+  const rest = total - showNamed.length - showAnon.length;
+  const about = party?.blurb || spot.promo;
+  const meta = [party?.music, party?.starts && `Desde las ${party.starts}`, party?.price].filter(Boolean) as string[];
+  const Phrase = phrase[0].toUpperCase() + phrase.slice(1);
   return (
     <Sheet title={spot.name} onClose={onClose}>
       <div className="vs">
         <p className="vs-k">{[spot.what, spot.addr || 'Las Palmas'].filter(Boolean).join(' · ')}</p>
-        {spot.promo && <p className="vs-promo">{spot.promo}</p>}
 
-        <div className="vs-now">
-          <span className="vs-num"><b>{n}</b><small>{n === 1 ? 'persona va' : 'personas van'} {phrase}</small></span>
+        {(party || about) && (
+          <div className="vs-party">
+            <small>{Phrase}</small>
+            <b>{party?.title ?? spot.name}</b>
+            {about && <p>{about}</p>}
+            {meta.length > 0 && <div className="vs-meta">{meta.map((m) => <span key={m}>{m}</span>)}</div>}
+          </div>
+        )}
+
+        <div className="vs-stats">
+          <span><b>{n}</b> {n === 1 ? 'va' : 'van'} {phrase}</span>
+          {friends.length > 0 && <span><b>{friends.length}</b> de tu liga</span>}
+          {stories.length > 0 && <span><b>{stories.length}</b> con estados</span>}
         </div>
 
         {crush.map((c) => <p key={c.profile_id} className="vs-crush"><MatchMark /> <span><b>{c.name}</b> también va. Es mutuo.</span></p>)}
 
-        {people.length > 0 ? (
-          <>
-            <ul className="vs-ppl" aria-label="Quién va">
-              {people.map((p, k) => (
-                <li key={p.id ?? p.handle ?? k}>
-                  <button type="button" className={p.st ? 'st' : ''} onClick={() => onPerson(p)} aria-label={p.name}>
-                    <span className="vs-pav"><Avatar name={p.name} photoUrl={p.photo} size="md" /></span>
-                    <small>{p.name}</small>
+        {stories.length > 0 && (
+          <div className="vs-block">
+            <h3>Estados desde aquí</h3>
+            <ul className="vs-st">
+              {stories.map((f) => (
+                <li key={f.profile_id}>
+                  <button type="button" onClick={() => onStory({ id: f.profile_id, name: f.name, photo: f.photo_url })}>
+                    <span className="vs-pav"><Avatar name={f.name} photoUrl={f.photo_url} size="md" /></span>
+                    <small>{f.name}</small>
                   </button>
                 </li>
               ))}
-              {hidden > 0 && <li className="vs-more"><span>+{hidden}</span><small>más</small></li>}
             </ul>
-            {people.some((p) => p.st) && <p className="vs-hint">Los del círculo de color han subido estados: tócalos para verlos.</p>}
-          </>
-        ) : n > 0 && !mine ? (
-          <p className="vs-lock"><Icon name="lock" size={14} /> Apúntate para ver quién va. Solo quienes van a {spot.name} ven los nombres de los demás.</p>
-        ) : n > 0 ? (
-          <p className="small mute">{n === 1 ? 'De momento solo vas tú. Comparte tu plan y que se apunten.' : 'Los demás van en incógnito o solo para su Liga.'}</p>
-        ) : (
-          <p className="small mute">Aún no va nadie de Vayro. Sé el primero: saldrá en el mapa.</p>
+          </div>
         )}
-        {friends.length > 0 && <p className="vs-friends">De tu liga: {friends.map((f) => f.name).join(', ')}</p>}
 
-        <div className="vs-week" aria-label="Gente por noche esta semana">
-          {week.map((w) => (
-            <span key={w.d} className={w.on ? 'on' : ''}>
-              <i style={{ height: `${w.n ? Math.max(12, (w.n / max) * 100) : 4}%` }} />
-              <small>{w.label.replace('Mañana', 'Mñn')}</small>
-              {w.n > 0 && <b>{w.n}</b>}
-            </span>
-          ))}
-        </div>
+        {total > 0 && (
+          <div className="vs-block">
+            <h3>Quién va</h3>
+            <ul className="vs-who">
+              {showNamed.map((p, k) => (
+                <li key={p.id ?? p.handle ?? k}>
+                  <button type="button" onClick={() => onPerson(p)}>
+                    <span className={`vs-pav${p.st ? ' st' : ''}`}><Avatar name={p.name} photoUrl={p.photo} /></span>
+                    <span className="vs-who-t"><b>{p.name}</b>{mates.has(p.id ?? '') ? <small>Tu liga</small> : p.st ? <small>Ha subido estados</small> : null}</span>
+                  </button>
+                </li>
+              ))}
+              {showAnon.map((nick, k) => (
+                <li key={`a${k}`} className="anon">
+                  <span className="vs-anon"><Icon name="user" size={16} /></span>
+                  <span className="vs-who-t"><b>{nick}</b><small>En privado</small></span>
+                </li>
+              ))}
+            </ul>
+            {rest > 0 && <button type="button" className="so-more" onClick={() => setMore(true)}>Ver a los {total} que van</button>}
+            {!mine && hidden > 0 && named.length === 0 ? (
+              <p className="vs-hint"><Icon name="lock" size={12} /> Apúntate para ver los nombres de quienes van con su nombre. Los demás salen con un apodo.</p>
+            ) : hidden > 0 ? (
+              <p className="vs-hint">Quien va en privado sale con un apodo.</p>
+            ) : null}
+          </div>
+        )}
+        {n === 0 && <p className="small mute">Aún no va nadie de Vayro. Sé el primero.</p>}
 
         {mine ? (
           <div className="vs-yes"><Icon name="check" size={18} /> Vas {phrase}</div>
@@ -644,7 +675,6 @@ function VenueSheet({
             : <button type="button" className="btn acc vs-go" onClick={onGo} disabled={pending}>Me apunto</button>}
           {spot.tickets_url && <a className="btn vs-buy" href={spot.tickets_url} target="_blank" rel="noopener sponsored">Comprar entradas</a>}
         </div>
-        {spot.tickets_url && <p className="vs-buyhint">{mine ? '¿Aún no tienes entrada? Cómprala aquí antes de ir.' : 'Puedes apuntarte y comprar la entrada aquí mismo.'}</p>}
         <div className="vs-acts sec">
           <a className="btn sec" href={directions(spot)} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} />Cómo llegar</a>
           <button type="button" className="btn sec" onClick={onShare}><Icon name="send" size={16} />Compartir</button>
@@ -661,8 +691,8 @@ function Consent({ vis, onOk, onAnon, onClose }: { vis: Vis; onOk: () => Promise
   return (
     <Sheet title="Antes de salir con tu nombre" onClose={onClose}>
       <ul className="howto">
-        <li><span><Icon name="user" size={18} /></span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a esa discoteca esa noche, y tus amigos de la Liga.</> : <><b>Solo te verán tus amigos de la Liga</b>, con tu nombre y tu foto.</>}</span></li>
-        <li><span><Icon name="people" size={18} /></span><span>El resto de la gente solo ve <b>cuántos</b> van, nunca quién.</span></li>
+        <li><span><Icon name="user" size={18} /></span><span>{vis === 'all' ? <><b>Te verán con tu nombre y tu foto</b> quienes también se apunten a ese sitio esa noche, tus amigos de la Liga y la gente con la que tienes chat.</> : <><b>Solo te verán tus amigos de la Liga</b>, con tu nombre y tu foto.</>}</span></li>
+        <li><span><Icon name="people" size={18} /></span><span>Para el resto de la gente sales con un <b>apodo</b>, nunca con tu nombre.</span></li>
         <li><span><Icon name="heart" size={18} /></span><span>Si con alguien es mutuo (os gustáis), veréis a dónde va el otro.</span></li>
         <li><span><Icon name="lock" size={18} /></span><span>Puedes pasar a <b>incógnito</b> o borrar tu plan cuando quieras. Se borra solo a los 7 días.</span></li>
         <li><span><Icon name="ban" size={18} /></span><span>Si alguien te molesta, tócale en la lista para <b>bloquearle o denunciarle</b>.</span></li>
