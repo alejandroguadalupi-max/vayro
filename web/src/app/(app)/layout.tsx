@@ -8,7 +8,7 @@ import { ModeTheme } from '@/components/ModeSwitch';
 import { modeScript } from '@/lib/mode';
 import { NavLinks, TabBar } from '@/components/NavLinks';
 import { requireProfile } from '@/lib/dal';
-import { activeView } from '@/lib/profile';
+import { activeView, meets } from '@/lib/profile';
 import { createClient } from '@/lib/supabase/server';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -26,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <header className="top">
         <div className="wrap">
           <Logo href="/panel" />
-          <NavLinks view={view} />
+          <NavLinks view={view} meet={meets(profile)} />
           <span className="grow" />
           {profile.paused ? (
             <Link className="modepill paused" href="/ajustes#pausa" aria-label="Tu Vayro está en pausa"><Icon name="pause" size={14} />En pausa</Link>
@@ -43,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main>
         <ViewTransition default="vt-page">{children}</ViewTransition>
       </main>
-      <TabBar view={view} />
+      <TabBar view={view} meet={meets(profile)} />
       <LiveProvider me={profile.id} initialUnread={unread} />
     </div>
   );
