@@ -46,3 +46,47 @@ self.addEventListener('fetch', (e) => {
     );
   }
 });
+
+// Notificaciones push (mensajes del grupo, foto de grupo, matches…).
+self.addEventListener('push', (e) => {
+  let d = {};
+  try {
+    d = e.data ? e.data.json() : {};
+  } catch {
+    d = { body: e.data ? e.data.text() : '' };
+  }
+  e.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = wins.some((w) => w.focused && w.visibilityState === 'visible');
+      // Con la web delante, el aviso ya salta dentro (menos en iPhone, que exige mostrarlo siempre).
+      if (open && !/iPhone|iPad|iPod/.test(self.navigator.userAgent)) return;
+      await self.registration.showNotification(d.title || 'Vayro', {
+        body: d.body || '',
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        tag: d.tag || undefined,
+        renotify: !!d.tag,
+        data: { url: d.url || '/' },
+      });
+    })(),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
+  e.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin && 'focus' in w) {
+          await w.focus();
+          if ('navigate' in w) await w.navigate(url).catch(() => undefined);
+          return;
+        }
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
+});

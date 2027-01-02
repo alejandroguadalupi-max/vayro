@@ -9,6 +9,7 @@ import { reportError } from '@/app/report';
 import { liveStore, useLive, type Pulse } from '@/lib/live';
 import { createClient } from '@/lib/supabase/client';
 import { Avatar } from './Avatar';
+import { refreshPush } from './Push';
 import { Icon } from './Icon';
 
 type Toast = {
@@ -32,6 +33,8 @@ const preview = (body: string, photo: boolean) => (photo && !body ? 'Te ha envia
 /** Notificación del sistema (solo si la web está en segundo plano y el usuario dio permiso). */
 function systemNotify(title: string, body: string, href: string) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
+  // Con las notificaciones push activadas ya llegan por ahí: no repetirlas.
+  if (localStorage.getItem('vy_push') === '1') return;
   try {
     const n = new Notification(title, { body, icon: '/icon-192.png', tag: href });
     n.onclick = () => {
@@ -57,6 +60,11 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
   useEffect(() => {
     pathRef.current = path;
   }, [path]);
+
+  // Si ya diste permiso para las notificaciones, este móvil queda guardado para recibirlas.
+  useEffect(() => {
+    refreshPush();
+  }, []);
 
   const push = useCallback((t: Toast) => {
     setToasts((xs) => [t, ...xs.filter((x) => x.key !== t.key)].slice(0, 3));
@@ -90,8 +98,12 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
       const skip = new Set(['chat', 'play', 'request']); // ya salen arriba con su propio formato
       for (const n of p.latest) {
         if (skip.has(n.kind) || !showable('n' + n.id, n.created_at)) continue;
-        // Mensajes del chat del grupo: si ya estás en Tu grupo, los ves llegar ahí mismo.
-        if (here === '/grupo' && (n.href ?? '').includes('&chat=1')) continue;
+        // Mensajes del chat del grupo: como en Instagram, con el nombre del grupo (salvo si tienes ese chat abierto).
+        if ((n.href ?? '').includes('&chat=1')) {
+          if (document.documentElement.dataset.gchat && (n.href ?? '').includes(document.documentElement.dataset.gchat)) continue;
+          push({ key: 'n' + n.id, kind: 'msg', title: cleanNotice(n.title), body: cleanNotice(n.body ?? ''), href: n.href, name: n.title });
+          continue;
+        }
         push({ key: 'n' + n.id, kind: 'notice', title: cleanNotice(n.title), body: cleanNotice(n.body ?? ''), href: n.href || '/avisos', name: n.title });
       }
       const prev = liveStore.get();
@@ -118,7 +130,10 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
     try {
       // Directo a la base de datos desde el navegador: no ocupa la cola de acciones del servidor
       // (así guardar, enviar o aceptar nunca esperan detrás del pulso). Si falla, por el servidor.
-      const { data, error } = await (sb.current ??= createClient()).rpc('vy_pulse');
+      const db = (sb.current ??= createClient());
+      // Si a tu grupo le toca la foto sorpresa, el aviso se crea (una vez) antes de leer lo nuevo.
+      await db.rpc('group_moment_tick').then(() => undefined, () => undefined);
+      const { data, error } = await db.rpc('vy_pulse');
       const p = !error && data ? { ...EMPTY, ...(data as Partial<Pulse>) } : await pulse();
       if (p) apply(p);
     } catch {

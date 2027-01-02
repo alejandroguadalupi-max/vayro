@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Avatar } from '@/components/Avatar';
 import { Submit } from '@/components/Submit';
 import { Icon } from '@/components/Icon';
+import { PushToggle } from '@/components/Push';
 import { getHasPassword, getUserEmail, requireProfile } from '@/lib/dal';
 import { createClient } from '@/lib/supabase/server';
 import { signOut } from '../actions';
@@ -35,6 +36,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <Link href="/tu" className="set-tu"><Icon name="user" size={18} /><span><b>Tu foto, tu nombre y tu Instagram</b><small>Se cambian en Tú</small></span><Icon name="chev" size={16} /></Link>
       {reset && <p className="notice" style={{ marginBottom: 16 }}>Has entrado con un código. Crea tu contraseña nueva en «Contraseña».</p>}
       <div className="stack">
+        <div className="card"><PushToggle /></div>
         <div className="card">
           <h3>Cuenta</h3>
           <p className="small mute" style={{ marginTop: 4 }}>Accedes con <b>{email}</b>.</p>

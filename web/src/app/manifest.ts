@@ -1,16 +1,16 @@
 import type { MetadataRoute } from 'next';
 
-// Permite instalar «Mi tarjeta» en la pantalla de inicio: se abre como una app, también sin conexión.
+// Permite instalar Vayro en la pantalla de inicio: se abre como una app y recibe notificaciones.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Mi tarjeta Vayro',
+    name: 'Vayro',
     short_name: 'Vayro',
-    description: 'Tu tarjeta y tu QR, siempre a mano.',
-    start_url: '/qr?app=1',
+    description: 'A dónde sale todo el mundo esta noche, y tu grupo.',
+    start_url: '/salir',
     scope: '/',
     display: 'standalone',
-    background_color: '#F2F1ED',
-    theme_color: '#2F45FF',
+    background_color: '#000000',
+    theme_color: '#000000',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },

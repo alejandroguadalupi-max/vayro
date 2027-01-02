@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Icon } from '@/components/Icon';
+import { PushCard } from '@/components/Push';
 import { localDate } from '@/lib/contacts';
 import { requireProfile } from '@/lib/dal';
 import { SITE_URL } from '@/lib/env';
@@ -97,6 +98,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
+      <PushCard text="Para enterarte al momento de los mensajes del grupo y de la foto de grupo sorpresa." />
       <Summaries league={current.id} tz={me.timezone} items={past.map((m) => ({ night: m.night, label: cap(shortDay(m.night)), cover: m.cover ? covers.get(m.cover) ?? null : null, coverVideo: !!m.cover_video, photos: m.photos, people: m.people }))} />
 
       <GroupNight

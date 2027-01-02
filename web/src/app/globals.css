@@ -3002,3 +3002,26 @@ b.cname-t{font-size:20px;font-family:var(--ft)}
 .inv-or::before,.inv-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .inv-share{width:100%;justify-content:center}
 .inv-copy{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border:0;background:none;color:var(--soft);font:inherit;font-size:14px;cursor:pointer}
+
+/* Plan: conseguir entrada siempre visible */
+.plan .plan-tix{gap:7px;border:0;cursor:pointer;font:inherit;font-weight:700;font-size:14px}
+.plan-soon{position:relative;margin:-6px 18px 14px;font-size:12.5px;color:var(--soft)}
+/* Os gustáis: quitar */
+.like-mut{display:flex;align-items:center;gap:8px}
+.like-mut .like-undo{margin-left:auto}
+/* Activar notificaciones */
+.pushc{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 12px 12px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line)}
+.pushc-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff}
+.pushc-t{flex:1;display:grid;min-width:0;line-height:1.3}
+.pushc-t b{font-size:14px;color:var(--ink)}
+.pushc-t small{font-size:12.5px;color:var(--mute)}
+.pushc-x{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:none;color:var(--mute);display:grid;place-items:center;cursor:pointer}
+.pusht{display:flex;align-items:center;gap:14px}
+.pusht>span{flex:1;display:grid;gap:2px;line-height:1.35}
+.pusht b{font-size:15px}
+.pusht small{font-size:13px;color:var(--mute)}
+.pusht-sw{flex:none;position:relative;width:50px;height:30px;border-radius:99px;border:0;background:var(--line2);cursor:pointer;transition:background .2s}
+.pusht-sw i{position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.pusht-sw.on{background:var(--acc)}
+.pusht-sw.on i{transform:translateX(20px)}
+.gt-n span{font-weight:500;color:var(--mute)}

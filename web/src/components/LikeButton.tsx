@@ -5,6 +5,7 @@ import { useEffect, useId, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { setLike, type LikeState } from '@/app/(app)/actions';
 import { Avatar } from './Avatar';
+import { Confirm } from './Confirm';
 
 /**
  * "Me gusta" privado: la otra persona no lo sabe… hasta que también le gustas.
@@ -22,12 +23,15 @@ export function LikeButton({
 }) {
   const [s, setS] = useState<LikeState>(initial);
   const [burst, setBurst] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
   const first = name.split(' ')[0];
 
-  const toggle = () => {
-    if (s.mutual) return;
+  const toggle = (sure = false) => {
+    // Quitarlo cuando ya es mutuo: primero se confirma.
+    if (s.mutual && !sure) return setAsking(true);
+    setAsking(false);
     const on = !s.liked;
     const before = s;
     setS({ liked: on, mutual: false });
@@ -37,6 +41,7 @@ export function LikeButton({
       if (r.error) setS({ ...before, error: r.error });
       else {
         setS(r);
+        if (before.mutual) router.refresh();
         if (r.mutual) {
           setBurst(true);
           navigator.vibrate?.([30, 60, 30, 60, 60]);
@@ -46,16 +51,27 @@ export function LikeButton({
     });
   };
 
+  const ask = asking && (
+    <Confirm
+      title={`¿Quitar el me gusta a ${first}?`}
+      text={`Dejaréis de ser mutuo. ${first} no recibe ningún aviso.`}
+      action="Quitar me gusta"
+      onOk={() => toggle(true)}
+      onClose={() => setAsking(false)}
+    />
+  );
+
   if (variant === 'icon') {
     return (
       <>
+        {ask}
         <button
           type="button"
           className={`likei ${s.mutual ? 'mutual' : s.liked ? 'on' : ''}`}
-          onClick={toggle}
+          onClick={() => toggle()}
           disabled={pending}
           aria-pressed={s.liked}
-          aria-label={s.mutual ? `${first} y tú os gustáis` : s.liked ? `Quitar me gusta a ${first}` : `Me gusta ${first}`}
+          aria-label={s.mutual ? `${first} y tú os gustáis. Quitar me gusta` : s.liked ? `Quitar me gusta a ${first}` : `Me gusta ${first}`}
           title={s.mutual ? 'Es mutuo' : s.liked ? 'Te gusta' : 'Me gusta'}
         >
           <Heart full={s.liked || s.mutual} />
@@ -66,14 +82,23 @@ export function LikeButton({
     );
   }
 
-  // Cuando ya es mutuo no hace falta la tarjeta: basta la marca al lado del nombre.
+  // Cuando ya es mutuo, basta una línea (y se puede quitar).
   if (s.mutual) {
-    return burst ? <MatchBurst name={name} photo={photo} onClose={() => { setBurst(false); router.refresh(); }} /> : null;
+    return (
+      <>
+        <p className="vs-crush like-mut">
+          <MatchMark /> <span>Os gustáis. Solo lo sabéis vosotros.</span>
+          <button type="button" className="like-undo" onClick={() => toggle()} disabled={pending}>Quitar</button>
+        </p>
+        {ask}
+        {burst && <MatchBurst name={name} photo={photo} onClose={() => { setBurst(false); router.refresh(); }} />}
+      </>
+    );
   }
 
   return (
     <div className={`like ${s.liked ? 'on' : ''}`}>
-      <button type="button" className="like-b" onClick={toggle} disabled={pending} aria-pressed={s.liked}>
+      <button type="button" className="like-b" onClick={() => toggle()} disabled={pending} aria-pressed={s.liked}>
         <Heart full={s.liked} />
       </button>
       <div className="like-t">
@@ -81,7 +106,7 @@ export function LikeButton({
         <small>{s.liked ? `${first} no lo sabe. Si tú también le gustas, os avisamos a los dos.` : 'Es secreto. Solo se entera si es mutuo.'}</small>
         {s.error && <small className="formerr" role="alert">{s.error}</small>}
       </div>
-      {s.liked && <button type="button" className="like-undo" onClick={toggle} disabled={pending}>Quitar</button>}
+      {s.liked && <button type="button" className="like-undo" onClick={() => toggle()} disabled={pending}>Quitar</button>}
     </div>
   );
 }

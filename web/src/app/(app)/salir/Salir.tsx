@@ -83,6 +83,7 @@ export function Salir({
   const [story, setStory] = useState<Who | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
   const [asking, setAsking] = useState(false);
+  const [tixSoon, setTixSoon] = useState(false);
   const [pending, startT] = useTransition();
   const sb = useRef<ReturnType<typeof createClient> | null>(null);
   const db = () => (sb.current ??= createClient());
@@ -342,9 +343,12 @@ export function Salir({
               <b>{my.venue.name}</b>
             </button>
             <div className="plan-acts">
-              {tix && <a className="plan-tix" href={tix} target="_blank" rel="noopener sponsored">Entradas</a>}
+              {tix
+                ? <a className="plan-tix" href={tix} target="_blank" rel="noopener sponsored"><Icon name="card" size={15} />Conseguir entrada</a>
+                : <button type="button" className="plan-tix" onClick={() => setTixSoon(true)}><Icon name="card" size={15} />Conseguir entrada</button>}
               <button type="button" className="plan-x" aria-label="Ya no voy" onClick={() => setAsking(true)} disabled={pending}><Icon name="close" size={15} /></button>
             </div>
+            {tixSoon && !tix && <p className="plan-soon" role="status">Muy pronto podrás conseguir tu entrada desde aquí.</p>}
           </div>
         );
       })()}
@@ -673,9 +677,7 @@ function PersonSheet({ p, like, venue, onStory, onClose }: { p: Person; like: { 
         </div>
       ) : (
         <>
-          {p.id && (like.mutual
-            ? <p className="vs-crush"><MatchMark /> <span>Os gustáis. Solo lo sabéis vosotros.</span></p>
-            : <LikeButton otherId={p.id} name={p.name} photo={p.photo} initial={like} />)}
+          {p.id && <LikeButton otherId={p.id} name={p.name} photo={p.photo} initial={like} />}
           <div className="pp-safe">
             <button type="button" disabled={busy || !p.id} onClick={() => setBlocking(true)}><Icon name="ban" size={14} />Bloquear</button>
             <button type="button" onClick={() => setMode('report')}>Denunciar</button>

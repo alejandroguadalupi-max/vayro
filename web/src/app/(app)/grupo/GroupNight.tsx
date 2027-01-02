@@ -174,6 +174,8 @@ export function GroupNight({
         <Thread
           key={`${league}:${night}`}
           league={league}
+          code={code}
+          where={spots.length > 1 ? Object.fromEntries(going.map((m) => [m.profile_id, m.venue ?? ''])) : {}}
           name={name}
           night={night}
           tz={tz}
@@ -312,8 +314,8 @@ function Mvp({ league, night, going, initial }: { league: string; night: string;
 }
 
 /** El chat de la noche: tarjeta en la página y, al tocarla, a pantalla completa. Mensajes al instante. */
-function Thread({ league, name, night, tz, open, ended, tonight, state, first, focusPhoto, crew }: {
-  league: string; name: string; night: string; tz: string; open: boolean; ended: boolean; tonight: boolean; state: GState; first: Post[]; focusPhoto: boolean; crew: number;
+function Thread({ league, code, where, name, night, tz, open, ended, tonight, state, first, focusPhoto, crew }: {
+  league: string; code: string; where: Record<string, string>; name: string; night: string; tz: string; open: boolean; ended: boolean; tonight: boolean; state: GState; first: Post[]; focusPhoto: boolean; crew: number;
 }) {
   const [posts, setPosts] = useState<Msg[]>(first);
   const [text, setText] = useState('');
@@ -331,7 +333,9 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
 
   const momentAt = state.moment_at ? new Date(state.moment_at).getTime() : null;
   const left = momentAt ? momentAt + WINDOW_MS - now : 0;
-  const momentOpen = state.moment_open && left > 0;
+  // En cuanto alguien sube la foto de grupo, se quita el aviso con la cuenta atrás.
+  const momentDone = posts.some((p) => p.moment && !p.pending);
+  const momentOpen = state.moment_open && left > 0 && !momentDone;
   const real = posts.filter((p) => !p.pending);
   const last = real[real.length - 1]?.at ?? null;
 
@@ -394,6 +398,16 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
     if (!full) return;
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [full, posts.length]);
+
+  // Con el chat abierto, no salta su aviso dentro de la app.
+  useEffect(() => {
+    if (!full) return;
+    const key = `g=${code}&n=${night}&`;
+    document.documentElement.dataset.gchat = key;
+    return () => {
+      if (document.documentElement.dataset.gchat === key) delete document.documentElement.dataset.gchat;
+    };
+  }, [full, code, night]);
 
   // Con el chat abierto, sus avisos quedan leídos.
   useEffect(() => {
@@ -545,7 +559,7 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
         )}
       </div>
 
-      {!state.moment_at && tonight && open && crew >= 1 && (
+      {!state.moment_at && !momentDone && tonight && open && crew >= 1 && (
         <p className="gt-hint"><Icon name="clock" size={15} /><span>A una hora sorpresa de la noche os llegará el aviso para la <b>foto de grupo</b>. Tendréis 15 minutos.</span></p>
       )}
 
@@ -567,7 +581,7 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
                   <li key={p.id} className={`gt-m${p.mine ? ' me' : ''}${head ? ' head' : ''}${p.pending ? ' wait' : ''}`}>
                     {!p.mine && <span className="gt-av">{head && <Avatar name={p.name} photoUrl={p.avatar} />}</span>}
                     <div className={`gt-b${p.photo && !p.body ? ' only' : ''}`}>
-                      {head && !p.mine && <small className="gt-n">{p.name}</small>}
+                      {head && !p.mine && <small className="gt-n">{p.name}{where[p.profile_id] ? <span> · {where[p.profile_id]}</span> : null}</small>}
                       {p.photo && p.video && (
                         <div className="gt-ph gt-vid">
                           <video src={p.photo} controls playsInline preload="metadata" />
