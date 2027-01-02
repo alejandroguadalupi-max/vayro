@@ -1,9 +1,11 @@
-/** Guardar una foto en el móvil: con el menú de compartir (en iPhone, «Guardar imagen») o descargándola. */
-export async function savePhoto(url: string, name = 'vayro'): Promise<boolean> {
+/** Guardar una foto o un vídeo en el móvil: con el menú de compartir (en iPhone, «Guardar imagen») o descargándola. */
+export async function savePhoto(url: string, name = 'vayro', video = false): Promise<boolean> {
   try {
     const r = await fetch(url);
     const blob = await r.blob();
-    const file = new File([blob], `${name}-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' });
+    const type = blob.type || (video ? 'video/mp4' : 'image/jpeg');
+    const ext = type.includes('quicktime') ? 'mov' : type.includes('webm') ? 'webm' : type.startsWith('video/') ? 'mp4' : type.includes('png') ? 'png' : 'jpg';
+    const file = new File([blob], `${name}-${Date.now()}.${ext}`, { type });
     if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file] });
       return true;

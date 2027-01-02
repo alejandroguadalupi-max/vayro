@@ -40,22 +40,47 @@ export function LeagueForms({ code, open: startOpen }: { code?: string; open?: b
   );
 }
 
-/** Invitar: compartir el enlace (o copiar el código). */
+/** Invitar: al tocar, elegir entre pasar el código o compartir el enlace. */
 export function ShareLeague({ name, code, url }: { name: string; code: string; url: string }) {
-  const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+  const copy = async (what: 'code' | 'link', text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      window.setTimeout(() => setCopied(null), 2000);
+    } catch {}
+  };
   const share = async () => {
-    const text = `Únete a «${name}» en Vayro y decidimos juntos dónde salimos. Código: ${code}`;
+    const text = `Únete a «${name}» en Vayro y decidimos juntos dónde salimos.`;
     try {
       if (navigator.share) return await navigator.share({ title: 'Vayro', text, url });
-      await navigator.clipboard.writeText(`${text}\n${url}`);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      await copy('link', `${text}\n${url}`);
     } catch {}
   };
   return (
-    <button type="button" className="gh-inv" onClick={share} aria-label={`Invitar al grupo (código ${code})`}>
-      {copied ? <><Icon name="check" size={15} />Copiado</> : <><Icon name="plus" size={15} />Invitar</>}
-    </button>
+    <>
+      <button type="button" className="gh-inv" onClick={() => setOpen(true)} aria-label="Invitar al grupo">
+        <Icon name="plus" size={15} />Invitar
+      </button>
+      {open && (
+        <Sheet title="Invitar al grupo" onClose={() => setOpen(false)}>
+          <div className="inv">
+            <p className="inv-k">Código del grupo</p>
+            <button type="button" className="inv-code" onClick={() => copy('code', code)} aria-label={`Copiar el código ${code}`}>
+              <b>{code}</b>
+              <span>{copied === 'code' ? <><Icon name="check" size={15} />Copiado</> : <><Icon name="copy" size={15} />Copiar</>}</span>
+            </button>
+            <p className="inv-h">Tus amigos lo ponen en Tu grupo, en «Unirme con un código».</p>
+            <div className="inv-or"><span>o</span></div>
+            <button type="button" className="btn acc inv-share" onClick={share}><Icon name="send" size={17} />Compartir enlace</button>
+            <button type="button" className="inv-copy" onClick={() => copy('link', url)}>
+              {copied === 'link' ? <><Icon name="check" size={15} />Enlace copiado</> : <><Icon name="copy" size={15} />Copiar enlace</>}
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
 

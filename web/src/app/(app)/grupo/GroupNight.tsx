@@ -12,7 +12,7 @@ import { fitJpeg } from '@/lib/image';
 import { addDays, nightPhrase, partyLabel } from '@/lib/plans';
 import { savePhoto } from '@/lib/save-photo';
 import { createClient } from '@/lib/supabase/client';
-import { groupDelete, groupFeed, groupMvp, groupSend, groupVote, type Post } from './actions';
+import { groupDelete, groupFeed, groupMvp, groupSend, groupVideoSlot, groupVote, type Post } from './actions';
 import { NightStory, toShots } from './NightStory';
 
 export type Member = { profile_id: string; name: string; photo_url: string | null; ig: string | null; venue_id: string | null; venue: string | null; going: boolean; declined: boolean; me: boolean };
@@ -23,6 +23,7 @@ type Spot = { id: string; name: string; who: Member[] };
 type Msg = Post & { pending?: boolean };
 
 const POLL_MS = 3000;
+const VIDEO_MAX = 50 * 1024 * 1024;
 const WINDOW_MS = 15 * 60_000;
 const Cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const longDay = (d: string) => Cap(new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }));
@@ -77,10 +78,7 @@ export function GroupNight({
   }, [going]);
   const declined = members.filter((m) => m.declined);
   const quiet = members.filter((m) => !m.going && !m.declined);
-  const names = (ms: Member[]) => {
-    const n = ms.map((m) => (m.me ? 'Tú' : m.name));
-    return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : n[0] ?? '';
-  };
+
 
   return (
     <div className="gn">
@@ -131,6 +129,45 @@ export function GroupNight({
         />
       )}
 
+      <section className="gw" aria-label="Quién sale">
+        <div className="gw-h">
+          <b>{ended ? 'Quién salió' : `Quién sale ${phrase}`}</b>
+          <small>{going.length} de {members.length}</small>
+        </div>
+        {spots.length === 0 && <p className="gw-e">{ended ? 'Nadie del grupo salió.' : 'Nadie ha dicho aún a dónde va.'}</p>}
+        {spots.map((sp, k) => (
+          <div key={sp.id} className="gw-spot">
+            <div className="gw-spot-h">
+              <Icon name="pin" size={14} />
+              <b>{sp.name}</b>
+              <span>{sp.who.length}</span>
+              {k === 0 && spots.length > 1 && <em>La mayoría</em>}
+            </div>
+            <ul className="gw-ppl">
+              {sp.who.map((m) => (
+                <li key={m.profile_id}><Avatar name={m.name} photoUrl={m.photo_url} size="md" /><small>{m.me ? 'Tú' : m.name}</small></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {(declined.length > 0 || quiet.length > 0) && (
+          <div className="gw-off">
+            {declined.length > 0 && (
+              <div>
+                <p>{ended ? 'No salieron' : 'No salen'}</p>
+                <ul className="gw-ppl">{declined.map((m) => <li key={m.profile_id}><Avatar name={m.name} photoUrl={m.photo_url} /><small>{m.me ? 'Tú' : m.name}</small></li>)}</ul>
+              </div>
+            )}
+            {quiet.length > 0 && (
+              <div>
+                <p>Sin decir</p>
+                <ul className="gw-ppl">{quiet.map((m) => <li key={m.profile_id}><Avatar name={m.name} photoUrl={m.photo_url} /><small>{m.me ? 'Tú' : m.name}</small></li>)}</ul>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {joined && ended && <Mvp league={league} night={night} going={going} initial={mvp} />}
 
       {joined ? (
@@ -156,23 +193,6 @@ export function GroupNight({
         </div>
       )}
 
-      <section className="gw" aria-label="Quién sale">
-        <p className="gw-k">Quién sale</p>
-        {spots.length === 0 && <p className="gw-e">{ended ? 'Nadie del grupo salió.' : 'Nadie ha dicho aún a dónde va.'}</p>}
-        {spots.map((sp, k) => (
-          <div key={sp.id} className={`gw-row${k === 0 ? ' main' : ''}`}>
-            <span className="gw-faces" aria-hidden>{sp.who.slice(0, 4).map((m) => <Avatar key={m.profile_id} name={m.name} photoUrl={m.photo_url} />)}</span>
-            <span className="gw-t"><b>{sp.name}</b><small>{names(sp.who)}</small></span>
-            {k === 0 && spots.length > 1 && <em>La mayoría</em>}
-          </div>
-        ))}
-        {(declined.length > 0 || quiet.length > 0) && (
-          <p className="gw-rest">
-            {declined.length > 0 && <span>No salen: {declined.map((m) => (m.me ? 'tú' : m.name)).join(', ')}</span>}
-            {quiet.length > 0 && <span>Sin decir: {quiet.map((m) => (m.me ? 'tú' : m.name)).join(', ')}</span>}
-          </p>
-        )}
-      </section>
     </div>
   );
 }
@@ -297,7 +317,7 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
 }) {
   const [posts, setPosts] = useState<Msg[]>(first);
   const [text, setText] = useState('');
-  const [file, setFile] = useState<{ blob: Blob; url: string; moment: boolean } | null>(null);
+  const [file, setFile] = useState<{ blob: Blob; url: string; moment: boolean; video: boolean; type: string } | null>(null);
   const [err, setErr] = useState('');
   const [view, setView] = useState<string | null>(null);
   const [full, setFull] = useState(focusPhoto);
@@ -375,6 +395,12 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [full, posts.length]);
 
+  // Con el chat abierto, sus avisos quedan leídos.
+  useEffect(() => {
+    if (!full) return;
+    createClient().rpc('group_chat_seen', { p_league: league, p_night: night }).then(() => undefined, () => undefined);
+  }, [full, league, night, posts.length]);
+
   // Con el chat a pantalla completa, la página de detrás no se mueve.
   useEffect(() => {
     if (!full) return;
@@ -389,11 +415,13 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
     if (!f) return;
     setErr('');
     try {
-      const blob = await fitJpeg(f);
+      const video = f.type.startsWith('video/');
+      if (video && f.size > VIDEO_MAX) throw new Error('El vídeo pesa demasiado (máximo 50 MB). Prueba con uno más corto.');
+      const blob = video ? f : await fitJpeg(f);
       setFull(true);
       setFile((old) => {
         if (old) URL.revokeObjectURL(old.url);
-        return { blob, url: URL.createObjectURL(blob), moment };
+        return { blob, url: URL.createObjectURL(blob), moment: moment && !video, video, type: video ? f.type || 'video/mp4' : 'image/jpeg' };
       });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'No se pudo leer la foto.');
@@ -407,7 +435,7 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
     setErr('');
     const f = file;
     const id = `tmp-${++tmp.current}`;
-    setPosts((ps) => [...ps, { id, profile_id: '', name: 'Tú', avatar: null, body, photo: f?.url ?? null, moment: !!f?.moment && momentOpen, at: new Date().toISOString(), mine: true, pending: true }]);
+    setPosts((ps) => [...ps, { id, profile_id: '', name: 'Tú', avatar: null, body, photo: f?.url ?? null, video: !!f?.video, moment: !!f?.moment && momentOpen, at: new Date().toISOString(), mine: true, pending: true }]);
     setText('');
     setFile(null);
     navigator.vibrate?.(10);
@@ -415,11 +443,26 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
     fd.set('league', league);
     fd.set('night', night);
     fd.set('body', body);
-    if (f) {
-      fd.set('photo', new File([f.blob], 'foto.jpg', { type: 'image/jpeg' }));
-      if (f.moment && momentOpen) fd.set('moment', '1');
+    let r: { ok: boolean; error?: string };
+    if (f?.video) {
+      // Los vídeos se suben directamente desde el móvil con una URL firmada.
+      const slot = await groupVideoSlot(league, night, f.type);
+      if (!slot.path || !slot.token) r = { ok: false, error: slot.error };
+      else {
+        const up = await createClient().storage.from('grupo').uploadToSignedUrl(slot.path, slot.token, f.blob, { contentType: f.type });
+        if (up.error) r = { ok: false, error: 'No se pudo subir el vídeo. Prueba con uno más corto.' };
+        else {
+          fd.set('video', slot.path);
+          r = await groupSend(fd);
+        }
+      }
+    } else {
+      if (f) {
+        fd.set('photo', new File([f.blob], 'foto.jpg', { type: 'image/jpeg' }));
+        if (f.moment && momentOpen) fd.set('moment', '1');
+      }
+      r = await groupSend(fd);
     }
-    const r = await groupSend(fd);
     if (!r.ok) {
       setPosts((ps) => ps.filter((p) => p.id !== id));
       setText(body);
@@ -440,7 +483,7 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
 
   const time = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: tz });
   const shots = toShots(real);
-  const unread = full ? 0 : Math.max(0, posts.length - seen);
+  const unread = full ? 0 : posts.slice(seen).filter((p) => !p.mine).length;
   const banner = momentOpen ? (
     <div className="gt-now">
       <span className="gt-now-t"><small>Foto de grupo</small><b>Ahora · quedan {mmss(left)}</b><span>Juntaos todos y sacadla antes de que acabe el tiempo.</span></span>
@@ -458,12 +501,12 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
       {ended && shots.length > 0 && (
         <button type="button" className="gs-card" onClick={() => setStory(true)}>
           <span className="gs-stack" aria-hidden>
-            {shots.slice(-3).map((s) => (
+            {shots.slice(-3).map((s) => (s.video ? <video key={s.id} src={s.url} muted playsInline preload="metadata" /> : (
               // eslint-disable-next-line @next/next/no-img-element
               <img key={s.id} src={s.url} alt="" />
-            ))}
+            )))}
           </span>
-          <span className="gs-t"><b>Resumen de la noche</b><small>{shots.length} {shots.length === 1 ? 'foto' : 'fotos'} · toca para verlas</small></span>
+          <span className="gs-t"><b>Resumen de la noche</b><small>{shots.length} {shots.length === 1 ? 'recuerdo' : 'recuerdos'} · toca para verlos</small></span>
           <Icon name="play" size={18} />
         </button>
       )}
@@ -482,7 +525,9 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
               {!p.mine && <Avatar name={p.name} photoUrl={p.avatar} />}
               <span className="gp-b">
                 {!p.mine && <small>{p.name}</small>}
-                {p.photo ? (
+                {p.photo && p.video ? (
+                  <span className="gp-vid"><video src={p.photo} muted playsInline preload="metadata" /><Icon name="play" size={14} /></span>
+                ) : p.photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.photo} alt="" />
                 ) : null}
@@ -523,7 +568,12 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
                     {!p.mine && <span className="gt-av">{head && <Avatar name={p.name} photoUrl={p.avatar} />}</span>}
                     <div className={`gt-b${p.photo && !p.body ? ' only' : ''}`}>
                       {head && !p.mine && <small className="gt-n">{p.name}</small>}
-                      {p.photo && (
+                      {p.photo && p.video && (
+                        <div className="gt-ph gt-vid">
+                          <video src={p.photo} controls playsInline preload="metadata" />
+                        </div>
+                      )}
+                      {p.photo && !p.video && (
                         <button type="button" className="gt-ph" onClick={() => !p.pending && setView(p.photo)}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={p.photo} alt={`Foto de ${p.name}`} loading="lazy" />
@@ -546,17 +596,19 @@ function Thread({ league, name, night, tz, open, ended, tonight, state, first, f
             <div className="gc-bar">
               {file && (
                 <div className="gt-prev">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={file.url} alt="Foto elegida" />
+                  {file.video ? <video src={file.url} muted playsInline preload="metadata" /> : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={file.url} alt="Foto elegida" />
+                  )}
                   {file.moment && momentOpen && <i>Foto de grupo</i>}
-                  <button type="button" aria-label="Quitar foto" onClick={() => { URL.revokeObjectURL(file.url); setFile(null); }}><Icon name="close" size={14} /></button>
+                  <button type="button" aria-label={file.video ? 'Quitar vídeo' : 'Quitar foto'} onClick={() => { URL.revokeObjectURL(file.url); setFile(null); }}><Icon name="close" size={14} /></button>
                 </div>
               )}
               {err && <p className="plerr" role="alert">{err}</p>}
               <div className="gt-in">
-                <label className="gt-ib" aria-label="Mandar una foto">
+                <label className="gt-ib" aria-label="Mandar una foto o un vídeo">
                   <Icon name="image" size={20} />
-                  <input type="file" accept="image/*" hidden onChange={(e) => { choose(e.target.files?.[0], false); e.target.value = ''; }} />
+                  <input type="file" accept="image/*,video/mp4,video/quicktime,video/webm" hidden onChange={(e) => { choose(e.target.files?.[0], false); e.target.value = ''; }} />
                 </label>
                 <input
                   value={text}

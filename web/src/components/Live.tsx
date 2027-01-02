@@ -90,6 +90,8 @@ export function LiveProvider({ me, initialUnread }: { me: string; initialUnread:
       const skip = new Set(['chat', 'play', 'request']); // ya salen arriba con su propio formato
       for (const n of p.latest) {
         if (skip.has(n.kind) || !showable('n' + n.id, n.created_at)) continue;
+        // Mensajes del chat del grupo: si ya estás en Tu grupo, los ves llegar ahí mismo.
+        if (here === '/grupo' && (n.href ?? '').includes('&chat=1')) continue;
         push({ key: 'n' + n.id, kind: 'notice', title: cleanNotice(n.title), body: cleanNotice(n.body ?? ''), href: n.href || '/avisos', name: n.title });
       }
       const prev = liveStore.get();

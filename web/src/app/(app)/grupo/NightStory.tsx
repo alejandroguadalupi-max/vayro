@@ -7,16 +7,18 @@ import { Icon } from '@/components/Icon';
 import { savePhoto } from '@/lib/save-photo';
 import { groupFeed, type Post } from './actions';
 
-export type Shot = { id: string; url: string; name: string; avatar: string | null; at: string; moment: boolean };
+export type Shot = { id: string; url: string; name: string; avatar: string | null; at: string; moment: boolean; video: boolean };
 
 export const toShots = (posts: Post[]): Shot[] =>
-  posts.filter((p) => p.photo).map((p) => ({ id: p.id, url: p.photo!, name: p.name, avatar: p.avatar, at: p.at, moment: p.moment }));
+  posts.filter((p) => p.photo).map((p) => ({ id: p.id, url: p.photo!, name: p.name, avatar: p.avatar, at: p.at, moment: p.moment, video: !!p.video }));
 
-/** Resumen de la noche: todas las fotos, una tras otra, como historias de Instagram. */
+/** Resumen de la noche: todas las fotos y vídeos, uno tras otro, como historias de Instagram. */
 export function NightStory({ title, shots, tz, onClose }: { title: string; shots: Shot[]; tz: string; onClose: () => void }) {
   const [i, setI] = useState(0);
   const [hold, setHold] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [dur, setDur] = useState<Record<string, number>>({});
+  const vid = useRef<HTMLVideoElement>(null);
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
   const down = useRef(0);
   const shot = shots[i];
@@ -39,6 +41,14 @@ export function NightStory({ title, shots, tz, onClose }: { title: string; shots
     };
   }, [next, prev, onClose]);
 
+  // Mantener pulsado también pausa el vídeo.
+  useEffect(() => {
+    const v = vid.current;
+    if (!v) return;
+    if (hold) v.pause();
+    else v.play().catch(() => undefined);
+  }, [hold, i]);
+
   if (!shot || typeof document === 'undefined') return null;
   const time = new Date(shot.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: tz });
 
@@ -46,12 +56,12 @@ export function NightStory({ title, shots, tz, onClose }: { title: string; shots
     <div className="ns" role="dialog" aria-modal="true" aria-label={`Resumen de la noche · ${title}`}>
       <div className="ns-bars">
         {shots.map((s, k) => (
-          <span key={s.id}><i className={k < i ? 'done' : k === i ? 'run' : ''} style={k === i ? { animationPlayState: hold ? 'paused' : 'running' } : undefined} onAnimationEnd={k === i ? next : undefined} key={k === i ? `run-${i}` : undefined} /></span>
+          <span key={s.id}><i className={k < i ? 'done' : k === i ? 'run' : ''} style={k === i ? { animationPlayState: hold || (s.video && !dur[s.id]) ? 'paused' : 'running', ...(s.video && dur[s.id] ? { animationDuration: `${dur[s.id]}s` } : {}) } : undefined} onAnimationEnd={k === i ? next : undefined} key={k === i ? `run-${i}` : undefined} /></span>
         ))}
       </div>
       <header className="ns-h">
         <Avatar name={shot.name} photoUrl={shot.avatar} />
-        <span><b>{shot.name}</b><small>{shot.moment ? 'Foto de grupo · ' : ''}{time} · {title}</small></span>
+        <span><b>{shot.name}</b><small>{shot.moment ? 'Foto de grupo · ' : shot.video ? 'Vídeo · ' : ''}{time} · {title}</small></span>
         <button type="button" onClick={onClose} aria-label="Cerrar"><Icon name="close" size={22} /></button>
       </header>
       <div
@@ -77,12 +87,26 @@ export function NightStory({ title, shots, tz, onClose }: { title: string; shots
           else next();
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={shot.url} alt={`Foto de ${shot.name}`} draggable={false} />
+        {shot.video ? (
+          <video
+            key={shot.id}
+            ref={vid}
+            src={shot.url}
+            autoPlay
+            playsInline
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              setDur((m) => ({ ...m, [shot.id]: Number.isFinite(d) && d > 0 ? Math.min(d, 60) : 15 }));
+            }}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={shot.url} alt={`Foto de ${shot.name}`} draggable={false} />
+        )}
       </div>
       <footer className="ns-f">
         <span>{i + 1} de {shots.length}</span>
-        <button type="button" onClick={async () => { setHold(true); const ok = await savePhoto(shot.url); setSaved(ok ? shot.id : null); setHold(false); }}>
+        <button type="button" onClick={async () => { setHold(true); const ok = await savePhoto(shot.url, 'vayro', shot.video); setSaved(ok ? shot.id : null); setHold(false); }}>
           <Icon name={saved === shot.id ? 'check' : 'dl'} size={17} />{saved === shot.id ? 'Guardada' : 'Guardar'}
         </button>
       </footer>
@@ -91,16 +115,16 @@ export function NightStory({ title, shots, tz, onClose }: { title: string; shots
   );
 }
 
-export type Summary = { night: string; label: string; cover: string | null; photos: number; people: number };
+export type Summary = { night: string; label: string; cover: string | null; coverVideo?: boolean; photos: number; people: number };
 
-/** Los resúmenes de las últimas noches, en círculos como las historias destacadas. */
+/** Los resúmenes de las últimas noches: una destacada por noche con todas sus fotos y vídeos, y la fecha debajo. */
 export function Summaries({ league, items, tz }: { league: string; items: Summary[]; tz: string }) {
   const [open, setOpen] = useState<{ title: string; shots: Shot[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   if (!items.length) return null;
   return (
     <section className="sm" aria-label="Resumen de la noche">
-      <p className="sm-k">Resumen de la noche</p>
+      <p className="sm-k">Resúmenes de las noches</p>
       <ul>
         {items.map((m) => (
           <li key={m.night}>
@@ -116,11 +140,12 @@ export function Summaries({ league, items, tz }: { league: string; items: Summar
               }}
             >
               <span className="sm-ring">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {m.cover ? <img src={m.cover} alt="" /> : <span className="sm-ph"><Icon name="image" size={20} /></span>}
+                {m.cover && m.coverVideo ? <video src={m.cover} muted playsInline preload="metadata" /> : m.cover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={m.cover} alt="" />
+                ) : <span className="sm-ph"><Icon name="image" size={20} /></span>}
               </span>
               <b>{m.label}</b>
-              <small>{m.photos} {m.photos === 1 ? 'foto' : 'fotos'}</small>
             </button>
           </li>
         ))}

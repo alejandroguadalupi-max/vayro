@@ -539,20 +539,19 @@ function VenueSheet({
 
         {n > 0 && (
           <button type="button" className="vs-list" onClick={() => setList(true)}>
-            <span className="vs-list-h"><b>Quién va</b><span>Ver todos · {n}</span></span>
-            {named.length > 0 ? (
-              <span className="vs-list-l">
-                {named.slice(0, 3).map((p, k) => (
-                  <span key={p.id ?? k} className="vs-list-r">
-                    <Avatar name={p.name} photoUrl={p.photo} />
-                    <span><b>{p.name}{p.id && likes[p.id] && <MatchMark size={11} />}</b><small>{p.ig ? `@${p.ig}` : mates.has(p.id ?? '') ? 'De tu grupo' : 'Sin Instagram'}</small></span>
-                  </span>
-                ))}
-                {named.length + hidden > 3 && <small className="vs-list-more">y {named.length + hidden - 3} más</small>}
+            <span className="vs-list-h"><b>Quién va</b></span>
+            <span className="vs-list-b">
+              {named.length > 0 && (
+                <span className="vs-list-f" aria-hidden>
+                  {named.slice(0, 5).map((p, k) => <Avatar key={p.id ?? k} name={p.name} photoUrl={p.photo} />)}
+                </span>
+              )}
+              <span className="vs-list-n">
+                <b>{n} {n === 1 ? 'persona va' : 'personas van'}</b>
+                <small>{named.length > 0 ? 'Toca para ver la lista' : !mine ? 'Apúntate para ver quién va' : 'Todas en privado'}</small>
               </span>
-            ) : (
-              <small className="vs-list-none">{!mine ? 'Apúntate para ver quién va' : `${n} ${n === 1 ? 'persona' : 'personas'}, todas en privado`}</small>
-            )}
+              <Icon name="chev" size={16} />
+            </span>
           </button>
         )}
         {list && (

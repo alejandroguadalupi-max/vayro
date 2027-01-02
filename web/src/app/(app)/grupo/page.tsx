@@ -17,7 +17,7 @@ import { purgeExpiredNights } from '@/lib/group-purge';
 export const metadata: Metadata = { title: 'Tu grupo' };
 
 type League = { id: string; name: string; code: string };
-type Mem = { night: string; people: number; posts: number; photos: number; cover: string | null; venues: string | null };
+type Mem = { night: string; people: number; posts: number; photos: number; cover: string | null; venues: string | null; cover_video?: boolean };
 
 /** La noche de fiesta sigue siendo «hoy» hasta las 8 de la mañana. */
 function partyToday(tz: string) {
@@ -25,9 +25,9 @@ function partyToday(tz: string) {
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', timeZone: 'UTC' });
+const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\./g, '');
 
-export default async function GroupPage({ searchParams }: { searchParams: Promise<{ g?: string; codigo?: string; unirse?: string; n?: string; foto?: string }> }) {
+export default async function GroupPage({ searchParams }: { searchParams: Promise<{ g?: string; codigo?: string; unirse?: string; n?: string; foto?: string; chat?: string }> }) {
   const me = await requireProfile('/grupo');
   const sp = await searchParams;
   const supabase = await createClient();
@@ -97,7 +97,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <Summaries league={current.id} tz={me.timezone} items={past.map((m) => ({ night: m.night, label: cap(dayName(m.night)), cover: m.cover ? covers.get(m.cover) ?? null : null, photos: m.photos, people: m.people }))} />
+      <Summaries league={current.id} tz={me.timezone} items={past.map((m) => ({ night: m.night, label: cap(shortDay(m.night)), cover: m.cover ? covers.get(m.cover) ?? null : null, coverVideo: !!m.cover_video, photos: m.photos, people: m.people }))} />
 
       <GroupNight
         key={`${current.id}:${night}`}
@@ -116,7 +116,7 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
         venues={venues}
         myPlan={planVenue}
         mvp={(mv.error ? [] : mv.data ?? []) as MvpRow[]}
-        focusPhoto={sp.foto === '1'}
+        focusPhoto={sp.foto === '1' || sp.chat === '1'}
       />
 
       <details className="grp-more">
