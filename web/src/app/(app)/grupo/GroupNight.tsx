@@ -168,7 +168,7 @@ export function GroupNight({
         )}
       </section>
 
-      {joined && ended && <Mvp league={league} night={night} going={going} initial={mvp} />}
+      {joined && ended && <Mvp id="mvp" league={league} night={night} going={going} initial={mvp} />}
 
       {joined ? (
         <Thread
@@ -248,7 +248,7 @@ function Picker({ phrase, spots, venues, myPlan, pending, onPick, onOut, onCance
 }
 
 /** MVP de la noche: cuando acaba, los que salieron votan a quién lo petó. */
-function Mvp({ league, night, going, initial }: { league: string; night: string; going: Member[]; initial: MvpRow[] }) {
+export function Mvp({ league, night, going, initial, title = 'MVP de la noche', id }: { league: string; night: string; going: Member[]; initial: MvpRow[]; title?: string; id?: string }) {
   const [rows, setRows] = useState(initial);
   const [err, setErr] = useState('');
   const [pending, start] = useTransition();
@@ -285,10 +285,10 @@ function Mvp({ league, night, going, initial }: { league: string; night: string;
 
   if (!cands.length) return null;
   return (
-    <section className="mvp" aria-label="MVP de la noche">
+    <section className="mvp" aria-label={title} id={id}>
       <div className="mvp-h">
         <span className="mvp-ic"><Icon name="trophy" size={18} /></span>
-        <span><b>MVP de la noche</b><small>{leader ? `Va ganando ${leader.me ? 'tú' : leader.name} · ${count(leader.profile_id)} ${count(leader.profile_id) === 1 ? 'voto' : 'votos'}` : mine ? 'Has votado' : '¿Quién lo petó? Vota a uno'}</small></span>
+        <span><b>{title}</b><small>{leader ? `Va ganando ${leader.me ? 'tú' : leader.name} · ${count(leader.profile_id)} ${count(leader.profile_id) === 1 ? 'voto' : 'votos'}` : mine ? 'Has votado' : '¿Quién lo petó? Vota a uno'}</small></span>
       </div>
       <ul className="mvp-l">
         {cands.map((m) => {

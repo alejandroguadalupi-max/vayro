@@ -67,7 +67,7 @@ create trigger notifications_push after insert on public.notifications
   for each row execute function public.vy_push_notify();
 
 -- ---------------------------------------------------------------------------
--- 3. Foto de grupo sorpresa: cada minuto, a todos los grupos a los que les toca.
+-- 3. Cada minuto: la foto de grupo sorpresa a los grupos a los que les toca, y el aviso del MVP.
 -- ---------------------------------------------------------------------------
 create or replace function public.group_moment_cron()
 returns void
@@ -89,6 +89,20 @@ begin
      and now() between public.group_moment_at(gv.league_id, n) and public.group_moment_at(gv.league_id, n) + interval '15 minutes'
      and (select count(*) from public.group_votes y where y.league_id = gv.league_id and y.night = n and y.venue_id is not null) >= 2
   on conflict do nothing;
+
+  -- Al día siguiente a mediodía: «vota al MVP de anoche» a los que salieron (una vez).
+  if extract(hour from now() at time zone 'Atlantic/Canary') between 12 and 21 then
+    insert into public.notifications (profile_id, kind, title, body, href)
+    select gv.profile_id, 'reminder', 'Vota al MVP de anoche',
+           '¿Quién lo petó en ' || l.name || '? Vota antes de que desaparezca la noche.',
+           '/grupo?g=' || l.code || '&n=' || (n - 1)::text || '#mvp'
+      from public.group_votes gv
+      join public.leagues l on l.id = gv.league_id
+     where gv.night = n - 1 and gv.venue_id is not null
+       and (select count(*) from public.group_votes y where y.league_id = gv.league_id and y.night = n - 1 and y.venue_id is not null) >= 2
+       and not exists (select 1 from public.group_mvp mv where mv.league_id = gv.league_id and mv.night = n - 1 and mv.voter_id = gv.profile_id)
+    on conflict do nothing;
+  end if;
 end;
 $$;
 

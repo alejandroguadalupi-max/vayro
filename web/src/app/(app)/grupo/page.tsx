@@ -11,7 +11,7 @@ import { signedUrls } from '@/lib/uploads';
 import { syncOuting } from '@/lib/outing';
 import { groupFeed, type Post } from './actions';
 import { GroupHead, LeagueForms, LeaveGroup, ShareLeague } from './Forms';
-import { GroupNight, type GState, type Member, type MvpRow } from './GroupNight';
+import { GroupNight, Mvp, type GState, type Member, type MvpRow } from './GroupNight';
 import { Summaries } from './NightStory';
 import { purgeExpiredNights } from '@/lib/group-purge';
 
@@ -26,6 +26,7 @@ function partyToday(tz: string) {
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', timeZone: 'UTC' });
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\./g, '');
 
 export default async function GroupPage({ searchParams }: { searchParams: Promise<{ g?: string; codigo?: string; unirse?: string; n?: string; foto?: string; chat?: string }> }) {
@@ -83,6 +84,18 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
   const state = ((st.data ?? [])[0] as GState | undefined) ?? { joined: false, moment_at: null, moment_open: false };
   const venues = (vs.data ?? []) as { id: string; name: string }[];
   const past = mems.filter((m) => m.night < today && m.photos > 0);
+
+  // MVP de la última noche que saliste con el grupo (si no es la que estás viendo): se vota desde arriba.
+  const lastOut = mems.find((m) => m.night < today && m.people >= 2)?.night ?? null;
+  let mvpLast: { night: string; going: Member[]; rows: MvpRow[] } | null = null;
+  if (lastOut && lastOut !== night) {
+    const [gn, res] = await Promise.all([
+      supabase.rpc('group_night', { p_league: current.id, p_night: lastOut }),
+      supabase.rpc('group_mvp_results', { p_league: current.id, p_night: lastOut }),
+    ]);
+    const going = ((gn.error ? [] : gn.data ?? []) as Member[]).filter((m) => m.going);
+    if (!res.error && going.some((m) => m.me) && going.some((m) => !m.me)) mvpLast = { night: lastOut, going, rows: (res.data ?? []) as MvpRow[] };
+  }
   const covers = await signedUrls('grupo', past.map((m) => m.cover).filter((c): c is string => !!c));
 
   return (
@@ -100,6 +113,18 @@ export default async function GroupPage({ searchParams }: { searchParams: Promis
 
       <PushCard text="Para enterarte al momento de los mensajes del grupo y de la foto de grupo sorpresa." />
       <Summaries league={current.id} tz={me.timezone} items={past.map((m) => ({ night: m.night, label: cap(shortDay(m.night)), cover: m.cover ? covers.get(m.cover) ?? null : null, coverVideo: !!m.cover_video, photos: m.photos, people: m.people }))} />
+
+      {mvpLast && (
+        <Mvp
+          key={`mvp-${mvpLast.night}`}
+          id="mvp"
+          league={current.id}
+          night={mvpLast.night}
+          going={mvpLast.going}
+          initial={mvpLast.rows}
+          title={mvpLast.night === addDays(today, -1) ? 'MVP de anoche' : `MVP del ${dayName(mvpLast.night)}`}
+        />
+      )}
 
       <GroupNight
         key={`${current.id}:${night}`}
